@@ -125,7 +125,7 @@
   /* ================= column roles ================= */
   var ROLES = [
     { key: 'date', label: 'التاريخ', kw: ['posting date', 'shipping date', 'movement date', 'docdate', 'doc date', 'invoice date', 'order date', 'تاريخ', 'التاريخ', 'date', 'يوم', 'day'] },
-    { key: 'value', label: 'قيمة البيع (اختياري)', kw: ['item line total iqd', 'line total', 'item line total', 'sales amount', 'net sales', 'total amount', 'قيمة البيع', 'قيمة', 'مبيعات', 'إجمالي', 'اجمالي', 'صافي', 'amount', 'sales', 'total', 'value', 'revenue', 'net'] },
+    { key: 'value', label: 'قيمة البيع (اختياري)', kw: ['item line total iqd', 'line total', 'item line total', 'sales amount', 'net sales', 'total amount', 'قيمة البيع', 'قيمة', 'مبيعات', 'إجمالي', 'اجمالي', 'صافي', 'amount', 'sales', 'total', 'value', 'revenue', 'net sales'] },
     { key: 'qty', label: 'الكمية', kw: ['out quantity', 'net quantity', 'quantity', 'qty', 'units', 'الكمية', 'كمية', 'عدد'] },
     { key: 'customer', label: 'العميل (اختياري)', kw: ['customer name', 'cardname', 'card name', 'اسم العميل', 'العميل', 'customer', 'client', 'الزبون', 'account'] },
     { key: 'dim', label: 'المخزن / الفرع (اختياري)', kw: ['warehouse name', 'warehouse code', 'warehouse', 'مستودع', 'المستودع', 'مخزن', 'فرع', 'branch', 'slpname', 'sales employee'] },
@@ -161,6 +161,7 @@
         role.kw.forEach(function (kw) {
           var sc = scoreHeader(nh, kw);
           if (sc > 0) {
+            if (role.key === 'value' && /quantity|qty|\bعدد\b/.test(nh)) sc = 0;
             if (role.key === 'qty') {
               if (/\bout\b/.test(nh)) sc += 6;
               else if (/\bin\b/.test(nh)) sc -= 6;
@@ -696,6 +697,8 @@
     state.hasCustomers = hasC;
     state.hasWarehouses = hasW;
 
+    $('custWrap').hidden = !state.hasCustomers;
+    $('whWrap').hidden = !state.hasWarehouses;
     populateFilters();
     $('sourceLine').textContent = meta.label;
     setScreen('dash');
