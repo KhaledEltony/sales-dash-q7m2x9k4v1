@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
 <meta name="googlebot" content="noindex, nofollow" />
-<title>تحليل أداء المبيعات</title>
+<title>تحليل حركة المخازن</title>
 <link rel="stylesheet" href="styles.css" />
 <style media="print" id="printCss">
 @page { size: A4 portrait; margin: 10mm 9mm; }
@@ -44,7 +44,7 @@ body { font-size:10pt; }
       </svg>
     </span>
     <div class="brand-text">
-      <h1>تحليل أداء المبيعات</h1>
+      <h1>تحليل حركة المخازن</h1>
       <p id="sourceLine">بيانات تجريبية</p>
     </div>
   </div>
@@ -131,6 +131,14 @@ body { font-size:10pt; }
         <label for="fYear">السنة</label>
         <select id="fYear"></select>
       </div>
+      <div class="field" id="typeWrap" hidden>
+        <label for="fType">نوع الحركة</label>
+        <select id="fType"></select>
+      </div>
+      <div class="field" id="chanWrap" hidden>
+        <label for="fChannel">قناة البيع</label>
+        <select id="fChannel"></select>
+      </div>
       <div class="field" id="whWrap" hidden>
         <label for="fWarehouse">المخزن</label>
         <select id="fWarehouse"></select>
@@ -154,6 +162,7 @@ body { font-size:10pt; }
     <nav class="tabs no-print" id="tabs">
       <button class="tab active" data-tab="overview">نظرة عامة</button>
       <button class="tab" data-tab="monthly">الحركة الشهرية</button>
+      <button class="tab" data-tab="type" id="tabBtnType">نوع الحركة</button>
       <button class="tab" data-tab="warehouses" id="tabBtnWarehouses">المخازن</button>
       <button class="tab" data-tab="categories">الفئات</button>
       <button class="tab" data-tab="items">الأصناف</button>
@@ -177,7 +186,7 @@ body { font-size:10pt; }
         <div class="grid">
           <div class="card span2">
             <div class="card-head">
-              <h3 id="ovTrendTitle">ترند المبيعات الشهري</h3>
+              <h3 id="ovTrendTitle">ترند الحركة الشهرية</h3>
               <span class="badge" id="trendBadge"></span>
             </div>
             <div class="chartbox tall"><canvas id="ovTrend"></canvas></div>
@@ -203,13 +212,38 @@ body { font-size:10pt; }
         </div>
         <div class="grid">
           <div class="card">
-            <div class="card-head"><h3>مقارنة بالفترة السابقة</h3></div>
+            <div class="card-head"><h3 id="cmpTitle">مقارنة بالفترة السابقة</h3></div>
             <div class="table-scroll"><table class="data-table" id="compareTable"></table></div>
             <p class="muted small" id="compareNote"></p>
           </div>
           <div class="card">
             <div class="card-head"><h3>الشهور</h3></div>
             <div class="table-scroll"><table class="data-table" id="monthTable"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- movement type ---------- -->
+      <section class="panel-tab" id="tab-type">
+        <h2 class="tab-title">حسب نوع الحركة</h2>
+        <div class="kpis type-cards" id="typeCards"></div>
+        <div class="grid single">
+          <div class="card">
+            <div class="card-head">
+              <h3 id="typeTrendTitle">الحركة الشهرية لكل نوع</h3>
+              <span class="badge" id="typeBadge"></span>
+            </div>
+            <div class="chartbox tall"><canvas id="typeTrend"></canvas></div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3>نسبة كل نوع من الإجمالي</h3></div>
+            <div class="table-scroll"><table class="data-table" id="typeTable"></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>نسبة الأنواع</h3></div>
+            <div class="chartbox"><canvas id="typeShare"></canvas></div>
           </div>
         </div>
       </section>
@@ -234,7 +268,7 @@ body { font-size:10pt; }
         <h2 class="tab-title">الفئات</h2>
         <div class="grid">
           <div class="card">
-            <div class="card-head"><h3 id="catTitle">المبيعات حسب الفئة</h3></div>
+            <div class="card-head"><h3 id="catTitle">الحركة حسب الفئة</h3></div>
             <div class="chartbox"><canvas id="catChart"></canvas></div>
           </div>
           <div class="card">
@@ -274,6 +308,25 @@ body { font-size:10pt; }
       <!-- ---------- customers ---------- -->
       <section class="panel-tab" id="tab-customers">
         <h2 class="tab-title">العملاء</h2>
+        <div id="chanBlock" hidden>
+          <div class="kpis" id="chanCards"></div>
+          <div class="grid single">
+            <div class="card">
+              <div class="card-head"><h3>الترند الشهري لكل قناة</h3></div>
+              <div class="chartbox tall"><canvas id="chanTrend"></canvas></div>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <div class="card-head"><h3>أعلى عملاء مبيعات العبور</h3></div>
+              <div class="table-scroll"><table class="data-table" id="chanObourTable"></table></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>أعلى عملاء البيع المباشر</h3></div>
+              <div class="table-scroll"><table class="data-table" id="chanDirectTable"></table></div>
+            </div>
+          </div>
+        </div>
         <div class="grid">
           <div class="card">
             <div class="card-head"><h3>أعلى ١٠ عملاء</h3></div>
