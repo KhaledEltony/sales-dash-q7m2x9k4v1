@@ -735,7 +735,7 @@
     renderTab(state.tab);
     $('rowCount').textContent = '(' + num(state.filtered.length) + ' صف بعد الفلترة)';
     var p = period();
-    $('printMeta').textContent = $('sourceLine').textContent + (p ? ' · ' + dmy(p.from) + ' — ' + dmy(p.to) : '');
+    $('printMeta').textContent = $('sourceLine').textContent + (p ? ' · من ' + dmy(p.from) + ' إلى ' + dmy(p.to) : '');
     $('printStamp').textContent = 'أُنشئ في ' + dmy(new Date()) + ' · خالد بورتال';
   }
 
@@ -813,7 +813,7 @@
     var monthly = monthlyArr(a.monthly);
     var p = period();
     $('moTrendTitle').textContent = state.measure === 'value' ? 'المبيعات شهريًا' : 'الكمية شهريًا';
-    $('moBadge').textContent = p ? (dmy(p.from) + ' — ' + dmy(p.to)) : '';
+    $('moBadge').textContent = p ? ('من ' + dmy(p.from) + ' إلى ' + dmy(p.to)) : '';
     lineChart('moTrend', 'mo', monthly, a.hasCost);
 
     var prev = null;
@@ -1202,7 +1202,7 @@
     var p = period();
     var monthly = monthlyArr(a.monthly);
     var srcLabel = state.isDemo ? 'بيانات تجريبية' : state.fileName;
-    var rangeTxt = p ? (dmy(p.from) + ' — ' + dmy(p.to)) : '';
+    var rangeTxt = p ? ('من ' + dmy(p.from) + ' إلى ' + dmy(p.to)) : '';
     var tOpt = {
       border: { type: 'solid', color: D.LINE, pt: 0.5 },
       color: D.TXT, fontFace: F, fontSize: 9, align: 'right', valign: 'middle',
