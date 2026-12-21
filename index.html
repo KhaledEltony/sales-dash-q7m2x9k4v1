@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+<meta name="googlebot" content="noindex, nofollow" />
+<title>تحليل أداء المبيعات</title>
+<link rel="stylesheet" href="styles.css" />
+<style media="print" id="printCss">
+@page { size: A4 portrait; margin: 10mm 9mm; }
+html, body { background:#ffffff !important; color:#191227 !important; }
+body { font-size:10pt; }
+.topbar, .filters, .tabs, .btn, .pager, .no-print, .search-box { display:none !important; }
+.print-head { display:flex !important; }
+.panel-tab { display:block !important; page-break-after:always; break-after:page; }
+.panel-tab:last-child { page-break-after:auto; break-after:auto; }
+.panel-tab h2.tab-title { display:block !important; }
+.kpis { display:grid !important; grid-template-columns:repeat(5,1fr) !important; gap:3mm !important; }
+.kpi { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; padding:3.5mm 3mm !important; break-inside:avoid; }
+.kpi .kpi-value { color:#4c1d95 !important; font-size:14pt !important; }
+.kpi .kpi-label, .kpi .kpi-sub { color:#5b5470 !important; }
+.grid { display:grid !important; grid-template-columns:1fr 1fr !important; gap:4mm !important; }
+.grid.single { grid-template-columns:1fr !important; }
+.card { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; break-inside:avoid; page-break-inside:avoid; }
+.card h3 { color:#3b1f6e !important; }
+.card.span2 { grid-column:1 / -1 !important; }
+.chartbox { height:62mm !important; }
+.chartbox.tall { height:78mm !important; }
+.data-table { font-size:8pt !important; }
+.data-table th { background:#f3eefc !important; color:#3b1f6e !important; border-color:#e2dcf1 !important; }
+.data-table td { color:#241a37 !important; border-color:#eee8f8 !important; }
+.badge { background:#f3eefc !important; color:#4c1d95 !important; }
+.detail-note { display:block !important; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+      </svg>
+    </span>
+    <div class="brand-text">
+      <h1>تحليل أداء المبيعات</h1>
+      <p id="sourceLine">بيانات تجريبية</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <label class="chip-field" id="curWrap" hidden>
+      <span>العملة</span>
+      <select id="currency">
+        <option value="د.ع">د.ع</option>
+        <option value="ج.م">ج.م</option>
+        <option value="$">$</option>
+        <option value="ر.س">ر.س</option>
+        <option value="AED">AED</option>
+      </select>
+    </label>
+    <button class="btn primary" id="btnNewFile" hidden>ارفع ملفك</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ 1) upload ============ -->
+  <section id="screenUpload" class="screen">
+    <div class="upload-wrap">
+      <div class="dropzone" id="dropZone">
+        <div class="dz-icon">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+          </svg>
+        </div>
+        <h2>اسحب ملف Excel أو CSV هنا</h2>
+        <p class="muted">xlsx، xls، csv — تقدر تختار الورقة بعد كده</p>
+        <button class="btn primary" id="btnPick">اختيار ملف</button>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+        <p class="tiny">الملف يُقرأ داخل متصفحك فقط، ولا يُرفع إلى أي مكان ولا يُحفظ على أي سيرفر.</p>
+      </div>
+      <div class="or"><span>أو</span></div>
+      <button class="btn ghost wide" id="btnDemo">شاهد الداشبورد ببيانات تجريبية</button>
+      <p class="err" id="uploadError" hidden></p>
+    </div>
+  </section>
+
+  <!-- ============ 2) mapping ============ -->
+  <section id="screenMap" class="screen" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>ربط الأعمدة</h2>
+          <p class="muted">اكتشفنا الأعمدة واقترحنا الربط. عدّل أي اختيار لو احتاج.</p>
+        </div>
+        <button class="btn ghost small" id="btnMapBack">رجوع</button>
+      </div>
+
+      <div class="field" id="sheetRow" hidden>
+        <label for="sheetSelect">الورقة</label>
+        <select id="sheetSelect"></select>
+      </div>
+
+      <div class="map-grid" id="mapGrid"></div>
+
+      <h3 class="preview-title">معاينة أول صفوف الملف</h3>
+      <div class="table-scroll"><table class="data-table preview-table" id="previewTable"></table></div>
+
+      <div class="map-actions">
+        <button class="btn primary" id="btnBuild">ابدأ التحليل</button>
+        <span class="muted small" id="mapHint"></span>
+      </div>
+      <p class="err" id="mapError" hidden></p>
+    </div>
+  </section>
+
+  <!-- ============ 3) dashboard ============ -->
+  <section id="screenDash" class="screen" hidden>
+
+    <div class="filters no-print">
+      <div class="field">
+        <label for="fFrom">من تاريخ</label>
+        <input type="date" id="fFrom" />
+      </div>
+      <div class="field">
+        <label for="fTo">إلى تاريخ</label>
+        <input type="date" id="fTo" />
+      </div>
+      <div class="field" id="yearWrap" hidden>
+        <label for="fYear">السنة</label>
+        <select id="fYear"></select>
+      </div>
+      <div class="field" id="whWrap" hidden>
+        <label for="fWarehouse">المخزن</label>
+        <select id="fWarehouse"></select>
+      </div>
+      <div class="field">
+        <label for="fCategory">الفئة</label>
+        <select id="fCategory"></select>
+      </div>
+      <div class="field" id="custWrap" hidden>
+        <label for="fCustomer">العميل</label>
+        <select id="fCustomer"></select>
+      </div>
+      <button class="btn ghost small" id="btnReset">إعادة ضبط</button>
+      <div class="spacer"></div>
+      <button class="btn ghost small" id="btnImg">صورة</button>
+      <button class="btn ghost small" id="btnXls">إكسل</button>
+      <button class="btn ghost small" id="btnPdf">PDF</button>
+      <button class="btn ghost small" id="btnPptx">PowerPoint</button>
+    </div>
+
+    <nav class="tabs no-print" id="tabs">
+      <button class="tab active" data-tab="overview">نظرة عامة</button>
+      <button class="tab" data-tab="monthly">الحركة الشهرية</button>
+      <button class="tab" data-tab="warehouses" id="tabBtnWarehouses">المخازن</button>
+      <button class="tab" data-tab="categories">الفئات</button>
+      <button class="tab" data-tab="items">الأصناف</button>
+      <button class="tab" data-tab="customers" id="tabBtnCustomers">العملاء</button>
+      <button class="tab" data-tab="details">التفاصيل</button>
+    </nav>
+
+    <div id="dashboard">
+
+      <!-- ---------- overview ---------- -->
+      <section class="panel-tab active" id="tab-overview">
+        <div class="print-head">
+          <div>
+            <h1>تحليل أداء المبيعات</h1>
+            <p id="printMeta"></p>
+          </div>
+          <div class="print-stamp" id="printStamp"></div>
+        </div>
+        <h2 class="tab-title">نظرة عامة</h2>
+        <div class="kpis" id="kpis"></div>
+        <div class="grid">
+          <div class="card span2">
+            <div class="card-head">
+              <h3 id="ovTrendTitle">ترند المبيعات الشهري</h3>
+              <span class="badge" id="trendBadge"></span>
+            </div>
+            <div class="chartbox tall"><canvas id="ovTrend"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>أهم ٣ أرقام</h3></div>
+            <div class="highlights" id="highlights"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- monthly ---------- -->
+      <section class="panel-tab" id="tab-monthly">
+        <h2 class="tab-title">الحركة الشهرية</h2>
+        <div class="grid single">
+          <div class="card">
+            <div class="card-head">
+              <h3 id="moTrendTitle">الترند الشهري</h3>
+              <span class="badge" id="moBadge"></span>
+            </div>
+            <div class="chartbox tall"><canvas id="moTrend"></canvas></div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3>مقارنة بالفترة السابقة</h3></div>
+            <div class="table-scroll"><table class="data-table" id="compareTable"></table></div>
+            <p class="muted small" id="compareNote"></p>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>الشهور</h3></div>
+            <div class="table-scroll"><table class="data-table" id="monthTable"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- warehouses ---------- -->
+      <section class="panel-tab" id="tab-warehouses">
+        <h2 class="tab-title">المخازن</h2>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3 id="whChartTitle">الكمية لكل مخزن</h3></div>
+            <div class="chartbox"><canvas id="whChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>جدول المخازن</h3></div>
+            <div class="table-scroll"><table class="data-table" id="whTable"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- categories ---------- -->
+      <section class="panel-tab" id="tab-categories">
+        <h2 class="tab-title">الفئات</h2>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3 id="catTitle">المبيعات حسب الفئة</h3></div>
+            <div class="chartbox"><canvas id="catChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>جدول الفئات</h3></div>
+            <div class="table-scroll"><table class="data-table" id="catTable"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- items ---------- -->
+      <section class="panel-tab" id="tab-items">
+        <h2 class="tab-title">الأصناف</h2>
+        <div class="grid single">
+          <div class="card">
+            <div class="card-head">
+              <h3>أعلى ١٠ أصناف</h3>
+              <div class="seg">
+                <button class="seg-btn active" id="sortValue">بالقيمة</button>
+                <button class="seg-btn" id="sortQty">بالكمية</button>
+              </div>
+            </div>
+            <div class="table-scroll"><table class="data-table" id="itemsTable"></table></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>كل الأصناف</h3>
+            <div class="search-box">
+              <input type="search" id="itemSearch" placeholder="ابحث باسم الصنف أو الكود…" />
+            </div>
+          </div>
+          <div class="table-scroll tall-scroll"><table class="data-table" id="itemsAllTable"></table></div>
+          <p class="muted small" id="itemsAllNote"></p>
+        </div>
+      </section>
+
+      <!-- ---------- customers ---------- -->
+      <section class="panel-tab" id="tab-customers">
+        <h2 class="tab-title">العملاء</h2>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3>أعلى ١٠ عملاء</h3></div>
+            <div class="chartbox"><canvas id="custChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>العملاء</h3></div>
+            <div class="table-scroll"><table class="data-table" id="custTable"></table></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>عملاء جدد في الفترة</h3></div>
+          <div class="table-scroll"><table class="data-table" id="newCustTable"></table></div>
+        </div>
+      </section>
+
+      <!-- ---------- details ---------- -->
+      <section class="panel-tab" id="tab-details">
+        <h2 class="tab-title">التفاصيل</h2>
+        <div class="card table-card">
+          <div class="card-head">
+            <h3>البيانات التفصيلية <span class="muted small" id="rowCount"></span></h3>
+            <div class="pager no-print">
+              <button class="btn ghost small" id="prevPage">السابق</button>
+              <span id="pageInfo" class="small muted"></span>
+              <button class="btn ghost small" id="nextPage">التالي</button>
+            </div>
+          </div>
+          <div class="table-scroll tall-scroll">
+            <table class="data-table" id="detailTable"></table>
+          </div>
+          <p class="detail-note muted small">لعرض كل الصفوف: صدّر الأرقام إلى إكسل.</p>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="xlsx.full.min.js"></script>
+<script src="chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
