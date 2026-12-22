@@ -114,6 +114,23 @@
       <div class="scroll" style="max-height:340px"><table id="detailTbl"></table></div>
     </div>
 
+    <div class="card" id="itemsCard">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-size:15.5px">نمو الأصناف</h2>
+        <span class="note" id="itemsMeta"></span>
+      </div>
+      <div class="row no-print" style="margin:10px 0 12px">
+        <label class="note">من <input type="date" id="itFrom" style="font-family:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:9px" /></label>
+        <label class="note">إلى <input type="date" id="itTo" style="font-family:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:9px" /></label>
+        <input type="search" id="itSearch" placeholder="اكتب كلمة (كرواسون) يجمع كل الأنواع" style="font-family:inherit;font-size:13.5px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;min-width:230px" />
+        <select id="itCat"><option value="">كل التصنيفات</option></select>
+        <div class="spacer"></div>
+        <button class="btn" id="itApply">احسب</button>
+      </div>
+      <div class="scroll" style="max-height:420px"><table id="itTbl"></table></div>
+      <p class="note" id="itNote" style="margin:8px 0 0"></p>
+    </div>
+
     <div class="card no-print" id="batchesCard">
       <h2 style="margin:0 0 10px;font-size:15.5px">الرفعات (مصدر كل رقم)</h2>
       <div class="scroll" style="max-height:260px"><table id="batchTbl"></table></div>
@@ -126,8 +143,8 @@
 (function(){
   'use strict';
   var ROLES=[{id:'admin',name:'أدمن'},{id:'entry',name:'مسؤول الإدخال'},{id:'ship',name:'مسؤول الشحن'}];
-  var DB='ship_log_db', VER=1, dbp=null;
-  var S={view:'day', year:'', channel:'', page:1, pageSize:50, days:[], agg:[], shape:''};
+  var DB='ship_log_db', VER=2, dbp=null;
+  var S={view:'day', year:'', channel:'', page:1, pageSize:50, days:[], agg:[], shape:'', items:[]};
   var $=function(id){return document.getElementById(id);};
   var nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
   function num(v){ return (v==null||!isFinite(v))?'—':nf.format(v); }
@@ -145,6 +162,7 @@
         if(!d.objectStoreNames.contains('days')){ var st=d.createObjectStore('days',{keyPath:'k'}); st.createIndex('y','y'); }
         if(!d.objectStoreNames.contains('docs')){ var sd=d.createObjectStore('docs',{keyPath:'doc'}); sd.createIndex('date','date'); }
         if(!d.objectStoreNames.contains('batches')){ d.createObjectStore('batches',{keyPath:'id',autoIncrement:true}); }
+        if(!d.objectStoreNames.contains('items')){ var si=d.createObjectStore('items',{keyPath:'k'}); si.createIndex('date','date'); }
       };
       r.onsuccess=function(){ dbp=r.result; res(r.result); };
       r.onerror=function(){ rej(r.error); };
@@ -161,10 +179,10 @@
     });
   }
   function clearAll(){
-    if(MEM){ MEM.days=[]; MEM.docs=[]; MEM.batches=[]; return Promise.resolve(true); }
+    if(MEM){ MEM.days=[]; MEM.docs=[]; MEM.batches=[]; MEM.items=[]; return Promise.resolve(true); }
     return new Promise(function(res){
-      var t=dbp.transaction(['days','docs','batches'],'readwrite');
-      t.objectStore('days').clear(); t.objectStore('docs').clear(); t.objectStore('batches').clear();
+      var t=dbp.transaction(['days','docs','batches','items'],'readwrite');
+      t.objectStore('days').clear(); t.objectStore('docs').clear(); t.objectStore('batches').clear(); t.objectStore('items').clear();
       t.oncomplete=function(){ res(true); };
     });
   }
@@ -213,10 +231,12 @@
     var cType=find(['transaction type name','transaction type','نوع الحركة']);
     var cDoc =find(['base document number','document number','رقم المستند']);
     var cGrp =find(['vendor group name','vendor group','group name','المجموعة']);
+    var cItem=find(['item name','item description','itemname','اسم الصنف','الصنف','صنف','product name']);
+    var cCode=find(['item code','itemcode','كود الصنف','كود']);
     if(cDate<0||cQty<0||cVal<0) return {err:'الملف لازم يكون فيه: التاريخ + الكمية + القيمة.'};
 
     var pivot = cShip>=0 && cType<0;
-    var days={}, docs={}, skipped=0;
+    var days={}, docs={}, items={}, skipped=0;
     for(var r=hi+1;r<aoa.length;r++){
       var row=aoa[r]||[]; var d=parseDate(row[cDate]); if(!d) continue;
       if(cType>=0){ var t=String(row[cType]||'').toLowerCase(); if(!/delivery|invoice|sale|بيع|مبيعات/.test(t)){ skipped++; continue; } }
@@ -239,11 +259,20 @@
         }
       }
       days[key]=b;
+      if(cItem>=0){
+        var nm=String(row[cItem]||'').trim();
+        var cd=cCode>=0?String(row[cCode]||'').trim():'';
+        if(nm){
+          var ik=ymd(d)+'|'+ch+'|'+(cd||nm);
+          var it=items[ik]||(items[ik]={k:ik,date:ymd(d),y:d.getFullYear(),m:d.getMonth(),ch:ch,code:cd,name:nm,q:0});
+          it.q+=isNaN(q)?0:q; items[ik]=it;
+        }
+      }
     }
     var dayArr=Object.keys(days).map(function(k){ var b=days[k]; b.ships=b.ships||Object.keys(b.docSet).length; delete b.docSet; return b; });
     var docArr=Object.keys(docs).map(function(k){ return docs[k]; });
     if(!dayArr.length) return {err:'مفيش صفوف Delivery في الملف ده.'};
-    return {days:dayArr, docs:docArr, pivot:pivot, skipped:skipped};
+    return {days:dayArr, docs:docArr, items:Object.keys(items).map(function(k){return items[k];}), pivot:pivot, skipped:skipped};
   }
 
   /* ---------- upload + merge ---------- */
@@ -256,12 +285,17 @@
         if(i>=0){ MEM.days[i]=d; updated++; } else { MEM.days.push(d); added++; }
       });
       parsed.docs.forEach(function(x){ x.file=fileName; x.at=Date.now(); MEM.docs.push(x); });
+      parsed.items.forEach(function(x){
+        var i2=-1; for(var j2=0;j2<MEM.items.length;j2++){ if(MEM.items[j2].k===x.k){ i2=j2; break; } }
+        x.file=fileName; x.at=Date.now();
+        if(i2>=0) MEM.items[i2]=x; else MEM.items.push(x);
+      });
       var dates=parsed.days.map(function(d){return d.date;}).sort();
       MEM.batches.push({file:fileName,at:Date.now(),days:parsed.days.length,added:added,updated:updated,docs:parsed.docs.length,from:dates[0],to:dates[dates.length-1],shape:parsed.pivot?'pivot':'movement'});
       return Promise.resolve({added:added,updated:updated,docs:parsed.docs.length,from:dates[0],to:dates[dates.length-1]});
     }
     return new Promise(function(res){
-      var t=dbp.transaction(['days','docs','batches'],'readwrite');
+      var t=dbp.transaction(['days','docs','batches','items'],'readwrite');
       var sd=t.objectStore('days'), so=t.objectStore('docs'), sb=t.objectStore('batches');
       var added=0, updated=0, done=0;
       parsed.days.forEach(function(d){
@@ -274,6 +308,8 @@
         };
       });
       if(!parsed.days.length) finish();
+      var si=t.objectStore('items');
+      parsed.items.forEach(function(x){ x.file=fileName; x.at=Date.now(); si.put(x); });
       var docsAdded=0;
       parsed.docs.forEach(function(x){ x.file=fileName; x.at=Date.now(); so.put(x); docsAdded++; });
       function finish(){
@@ -318,10 +354,12 @@
   /* ---------- render ---------- */
   async function reload(){
     S.days=await all('days');
+    S.items=await all('items');
     S.days.sort(function(a,b){ return a.date<b.date?1:-1; });
     fillFilters();
     await renderBatches();
     render();
+    if(document.getElementById('itApply') && S.items.length) renderItems();
   }
 
   function fillFilters(){
@@ -390,11 +428,27 @@
     var pages=Math.max(1,Math.ceil(a.length/S.pageSize));
     if(S.page>pages) S.page=pages;
     var sl=a.slice((S.page-1)*S.pageSize, S.page*S.pageSize);
-    var head='<thead><tr><th>'+(S.view==='month'?'الشهر':'اليوم')+'</th><th class="num">عدد الشحنات</th><th class="num">الكمية (فرط)</th><th class="num">القيمة (د.ع)</th><th class="num">متوسط الشحنة</th></tr></thead>';
+    var vMap={};
+    a.forEach(function(b){ vMap[(b.date||b.k)]=b.v; });
+    function prevKeyOf(b){
+      if(S.view==='month'){ var mm=b.m-1, yy=b.y; if(mm<0){ mm=11; yy--; } return yy+'-'+String(mm+1).padStart(2,'0'); }
+      var dt=new Date(b.y,b.m,parseInt(String(b.date).slice(8,10),10));
+      dt.setDate(dt.getDate()-1);
+      return ymd(dt);
+    }
+    function growthCell(b){
+      var pk=prevKeyOf(b), pv=vMap[pk];
+      if(pv==null||!isFinite(pv)||pv===0) return '<td class="num">—</td>';
+      var g=(b.v-pv)/pv*100;
+      var col=g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99');
+      var arrow=g>0?'▲':(g<0?'▼':'—');
+      return '<td class="num" style="color:'+col+';font-weight:700">'+arrow+' '+Math.abs(g).toFixed(1)+'%</td>';
+    }
+    var head='<thead><tr><th>'+(S.view==='month'?'الشهر':'اليوم')+'</th><th class="num">عدد الشحنات</th><th class="num">الكمية (فرط)</th><th class="num">القيمة (د.ع)</th><th class="num">متوسط الشحنة</th><th class="num">نسبة النمو %</th></tr></thead>';
     var body=sl.map(function(b){
-      return '<tr class="rowclick" data-k="'+(b.date||b.k)+'" style="cursor:pointer"><td>'+labelOf(b)+' <span class="note">›</span></td><td class="num">'+num(b.ships)+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td><td class="num">'+num(b.ships? b.v/b.ships : NaN)+'</td></tr>';
+      return '<tr class="rowclick" data-k="'+(b.date||b.k)+'" style="cursor:pointer"><td>'+labelOf(b)+' <span class="note">›</span></td><td class="num">'+num(b.ships)+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td><td class="num">'+num(b.ships? b.v/b.ships : NaN)+'</td>'+growthCell(b)+'</tr>';
     }).join('');
-    var foot='<tr class="total"><td>الإجمالي</td><td class="num">'+num(tS)+'</td><td class="num">'+num(tQ)+'</td><td class="num">'+num(tV)+'</td><td class="num">'+num(tS? tV/tS : NaN)+'</td></tr>';
+    var foot='<tr class="total"><td>الإجمالي</td><td class="num">'+num(tS)+'</td><td class="num">'+num(tQ)+'</td><td class="num">'+num(tV)+'</td><td class="num">'+num(tS? tV/tS : NaN)+'</td><td></td></tr>';
     $('tbl').innerHTML=head+'<tbody>'+body+foot+'</tbody>';
     $('pageInfo').textContent='صفحة '+S.page+' من '+pages+' · '+num(a.length)+' '+(S.view==='month'?'شهر':'يوم');
     $('viewDay').classList.toggle('on',S.view==='day');
@@ -431,6 +485,76 @@
     $('detailCard').scrollIntoView({behavior:'smooth',block:'start'});
   }
 
+  /* ---------- نمو الأصناف ---------- */
+  function arNorm(x){
+    return String(x||'').toLowerCase()
+      .replace(/[\u064B-\u0652\u0640]/g,'')
+      .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+      .replace(/\s+/g,' ').trim();
+  }
+  function itemsInRange(from,to){
+    var f=from, t=to;
+    return S.items.filter(function(it){ return it.date>=f && it.date<=t && (!S.channel || it.ch===S.channel); });
+  }
+  function shiftDate(dstr,days){
+    var p=dstr.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); d.setDate(d.getDate()+days);
+    return ymd(d);
+  }
+  function renderItems(){
+    if(!S.items.length){ $('itTbl').innerHTML='<tbody><tr><td class="note">مفيش بيانات أصناف — ارفع ملف حركة (فيه أعمدة الصنف والكمية).</td></tr></tbody>'; $('itemsMeta').textContent=''; return; }
+    var from=$('itFrom').value, to=$('itTo').value;
+    if(!from||!to){
+      var ds=S.items.map(function(x){return x.date;}).sort();
+      to=ds[ds.length-1]; from=shiftDate(to,-29);
+      $('itFrom').value=from; $('itTo').value=to;
+    }
+    var d1=new Date(from.split('-')[0],+from.split('-')[1]-1,+from.split('-')[2]);
+    var d2=new Date(to.split('-')[0],+to.split('-')[1]-1,+to.split('-')[2]);
+    var span=Math.round((d2-d1)/86400000)+1;
+    var prevTo=shiftDate(from,-1), prevFrom=shiftDate(from,-span);
+    var cur=itemsInRange(from,to), prev=itemsInRange(prevFrom,prevTo);
+    var q=$('itSearch').value.trim(), cat=$('itCat').value;
+    var nq=arNorm(q), nc=arNorm(cat);
+    function keep(it){
+      var n=arNorm(it.name)+' '+arNorm(it.code);
+      if(nq && n.indexOf(nq)<0) return false;
+      if(nc && n.indexOf(nc)<0) return false;
+      return true;
+    }
+    var m1={}, m2={};
+    cur.filter(keep).forEach(function(it){ m1[it.code||it.name]=(m1[it.code||it.name]||0)+it.q; });
+    prev.filter(keep).forEach(function(it){ m2[it.code||it.name]=(m2[it.code||it.name]||0)+it.q; });
+    var names={}; S.items.forEach(function(it){ if(!names[it.code||it.name]) names[it.code||it.name]=it.name; });
+    var keys={}; Object.keys(m1).forEach(function(k){keys[k]=1;}); Object.keys(m2).forEach(function(k){keys[k]=1;});
+    var rows=Object.keys(keys).map(function(k){ return {k:k, name:names[k]||k, a:m1[k]||0, b:m2[k]||0}; });
+    rows.sort(function(x,y){ return (y.a-x.a); });
+    var tA=0,tB=0; rows.forEach(function(r){ tA+=r.a; tB+=r.b; });
+    var limited=rows.slice(0,80);
+    $('itTbl').innerHTML='<thead><tr><th>الصنف</th><th class="num">كمية '+dmy(from)+' → '+dmy(to)+'</th><th class="num">الفترة السابقة</th><th class="num">الفرق</th><th class="num">النمو %</th></tr></thead><tbody>'+
+      (limited.map(function(r){
+        var g=r.b? ((r.a-r.b)/r.b*100) : null;
+        var col = g==null? '#6b7a99' : (g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99'));
+        var arrow = g==null? '•' : (g>0?'▲':(g<0?'▼':'—'));
+        var gt = g==null? 'جديد' : (arrow+' '+Math.abs(g).toFixed(1)+'%');
+        return '<tr><td>'+r.name+'</td><td class="num">'+num(r.a)+'</td><td class="num">'+num(r.b)+'</td><td class="num" style="direction:ltr;text-align:left">'+num(r.a-r.b)+'</td><td class="num" style="color:'+col+';font-weight:700">'+gt+'</td></tr>';
+      }).join('')||'<tr><td colspan="5" class="note">مفيش أصناف مطابقة</td></tr>')+
+      '<tr class="total"><td>الإجمالي ('+num(rows.length)+' صنف)</td><td class="num">'+num(tA)+'</td><td class="num">'+num(tB)+'</td><td class="num">'+num(tA-tB)+'</td><td class="num">'+(tB?((tA-tB)/tB*100).toFixed(1)+'%':'—')+'</td></tr></tbody>';
+    $('itemsMeta').textContent=dmy(from)+' → '+dmy(to)+' ('+span+' يوم) مقابل '+dmy(prevFrom)+' → '+dmy(prevTo)+(q?(' · بحث: '+q):'');
+    $('itNote').textContent='البحث بيجمع بالكلمة: «كرواسون» يجمع كل أصناف الكرواسون. الفترة المقارنة بنفس عدد أيام المدى اللي قبله.';
+  }
+
+  function fillItemCats(){
+    var words={};
+    S.items.forEach(function(it){
+      arNorm(it.name).split(/[^\p{L}\p{N}]+/u).forEach(function(w){
+        if(w.length<4) return;
+        if(/^(كيك|بسكويت|كرواسون|سميلي|تمرية|ريو|شوكولاتة|فانيليا|فراولة|برتقال|جبنة|عجينة)$/.test(w)) words[w]=(words[w]||0)+1;
+      });
+    });
+    var ks=Object.keys(words).sort(function(a,b){ return words[b]-words[a]; });
+    $('itCat').innerHTML='<option value="">كل التصنيفات</option>'+ks.map(function(k){ return '<option value="'+k+'">'+k+'</option>'; }).join('');
+  }
+
   function renderGate(){
     var g=$('rolegrid'); g.innerHTML='';
     ROLES.forEach(function(r){
@@ -447,7 +571,7 @@
 
   async function boot(){
     try{ await openDB(); document.body.setAttribute('data-db','ok'); }
-    catch(err){ MEM={days:[],docs:[],batches:[]}; document.body.setAttribute('data-db','mem'); }
+    catch(err){ MEM={days:[],docs:[],batches:[],items:[]}; document.body.setAttribute('data-db','mem'); }
     $('fileInput').addEventListener('change',function(e){ handleFiles(e.target.files); });
     $('fYear').addEventListener('change',function(){ S.year=this.value; S.page=1; render(); });
     $('fChannel').addEventListener('change',function(){ S.channel=this.value; S.page=1; render(); });
@@ -459,8 +583,15 @@
     $('btnCloseDetail').addEventListener('click',function(){ $('detailCard').classList.add('hidden'); });
     $('tbl').addEventListener('click',function(e){ var tr=e.target.closest('tr.rowclick'); if(tr){ var k=tr.getAttribute('data-k'); if(S.view==='month'){ var d=S.days.filter(function(x){return (x.y+'-'+String(x.m+1).padStart(2,'0'))===k;}).sort()[0]; if(d) k=d.date; } showDetail(k); } });
     $('btnSwitch').addEventListener('click',function(){ setRole(''); $('app').classList.add('hidden'); $('gate').classList.remove('hidden'); renderGate(); });
+    $('itApply').addEventListener('click',renderItems);
+    $('itSearch').addEventListener('input',renderItems);
+    $('itCat').addEventListener('change',renderItems);
+    $('itFrom').addEventListener('change',renderItems);
+    $('itTo').addEventListener('change',renderItems);
     $('btnClear').addEventListener('click',async function(){ if(confirm('مسح السجل كله؟')){ await clearAll(); await reload(); } });
     await reload();
+    fillItemCats();
+    renderItems();
   }
 
   var qp=(location.search||'').match(/[?&]role=([a-z]+)/);
