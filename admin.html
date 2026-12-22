@@ -33,6 +33,9 @@
   td.num,th.num{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
   tr.total td{background:#f0fbf5;font-weight:800;border-top:2px solid #cdebd9}
   tr.rowclick:hover td{background:#f7f9ff}
+  tr.off td{background:#eceff4;color:#8a94a6}
+  tr.zero td{color:#a9b2c4}
+  tr.wkstart td{border-top:2px solid #cfd8ea}
   .scroll{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px}
   .bars{display:flex;align-items:flex-end;gap:5px;height:150px;padding:8px 4px;border-bottom:1px solid var(--line);overflow-x:auto}
   .bar{flex:1 0 12px;background:linear-gradient(180deg,#4f7cf0,#1f4fd8);border-radius:6px 6px 0 0;min-height:3px}
@@ -76,6 +79,7 @@
         </label>
         <select id="fYear"><option value="">كل السنوات</option></select>
         <select id="fChannel"><option value="">كل القنوات</option></select>
+        <select id="fMonth"><option value="">الشهر</option></select>
         <div class="spacer"></div>
         <button class="btn" id="viewDay">يومي</button>
         <button class="btn" id="viewMonth">شهري</button>
@@ -97,10 +101,6 @@
       </div>
       <div class="row no-print" style="justify-content:space-between;margin-top:10px">
         <span class="note" id="pageInfo"></span>
-        <span>
-          <button class="btn" id="prevPage">السابق</button>
-          <button class="btn" id="nextPage">التالي</button>
-        </span>
       </div>
       <p class="note" id="defNote" style="margin:10px 0 0"></p>
     </div>
@@ -144,7 +144,7 @@
   'use strict';
   var ROLES=[{id:'admin',name:'أدمن'},{id:'entry',name:'مسؤول الإدخال'},{id:'ship',name:'مسؤول الشحن'}];
   var DB='ship_log_db', VER=2, dbp=null;
-  var S={view:'day', year:'', channel:'', page:1, pageSize:50, days:[], agg:[], shape:'', items:[]};
+  var S={view:'day', year:'', month:'', channel:'', days:[], agg:[], shape:'', items:[]};
   var $=function(id){return document.getElementById(id);};
   var nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
   function num(v){ return (v==null||!isFinite(v))?'—':nf.format(v); }
@@ -369,6 +369,10 @@
     $('fYear').innerHTML='<option value="">كل السنوات</option>'+Object.keys(ys).sort().map(function(y){return '<option value="'+y+'">'+y+'</option>';}).join('');
     $('fChannel').innerHTML='<option value="">كل القنوات</option>'+Object.keys(ch).map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join('');
     if(y0 && ys[y0]) $('fYear').value=y0; if(c0 && ch[c0]) $('fChannel').value=c0;
+    var ms={}; S.days.forEach(function(d){ ms[d.y+'-'+String(d.m+1).padStart(2,'0')]=1; });
+    var mkeys=Object.keys(ms).sort().reverse();
+    $('fMonth').innerHTML=mkeys.map(function(k){ var p=k.split('-'); return '<option value="'+k+'">'+MONTHS[+p[1]-1]+' '+p[0]+'</option>'; }).join('');
+    if(S.month && ms[S.month]) $('fMonth').value=S.month; else { S.month=mkeys[0]||''; $('fMonth').value=S.month; }
   }
 
   function filteredDays(){
@@ -379,23 +383,53 @@
     });
   }
 
+  function monthKeyOf(d){ return d.y+'-'+String(d.m+1).padStart(2,'0'); }
+  function currentMonth(){
+    if(S.month) return S.month;
+    var ks={}; filteredDays().forEach(function(d){ ks[monthKeyOf(d)]=1; });
+    var arr=Object.keys(ks).sort();
+    return arr.length? arr[arr.length-1] : '';
+  }
+  function currentYear(){
+    if(S.year) return S.year;
+    var ys={}; filteredDays().forEach(function(d){ ys[d.y]=1; });
+    var arr=Object.keys(ys).sort();
+    return arr.length? arr[arr.length-1] : '';
+  }
   function buildAgg(){
-    if(S.view==='day'){
-      if(S.channel) return filteredDays().slice().sort(function(a,b){return a.date<b.date?1:-1;});
-      var byDate={};
-      filteredDays().forEach(function(d){
-        var b=byDate[d.date]||(byDate[d.date]={k:d.date,date:d.date,y:d.y,m:d.m,ships:0,q:0,v:0});
-        b.ships+=d.ships; b.q+=d.q; b.v+=d.v; byDate[d.date]=b;
-      });
-      return Object.keys(byDate).sort().reverse().map(function(k){ return byDate[k]; });
-    }
     var map={};
     filteredDays().forEach(function(d){
-      var k=d.y+'-'+String(d.m+1).padStart(2,'0');
-      var b=map[k]||(map[k]={k:k,y:d.y,m:d.m,ships:0,q:0,v:0});
-      b.ships+=d.ships; b.q+=d.q; b.v+=d.v; map[k]=b;
+      var kk = S.view==='month' ? monthKeyOf(d) : d.date;
+      var b=map[kk]||(map[kk]={k:kk,date:d.date,y:d.y,m:d.m,ships:0,q:0,v:0});
+      b.ships+=d.ships; b.q+=d.q; b.v+=d.v; map[kk]=b;
     });
-    return Object.keys(map).sort().reverse().map(function(k){ return map[k]; });
+    if(S.view==='month'){
+      var yy=+currentYear();
+      var out=[];
+      for(var mo=0;mo<12;mo++){
+        var kk2=yy+'-'+String(mo+1).padStart(2,'0');
+        var b2=map[kk2]||{k:kk2,date:kk2+'-01',y:yy,m:mo,ships:0,q:0,v:0};
+        b2.y=yy; b2.m=mo; b2.date=kk2+'-01';
+        out.push(b2);
+      }
+      return out;
+    }
+    var mk=currentMonth();
+    if(!mk) return [];
+    var parts=mk.split('-'), yy2=+parts[0], mm2=+parts[1];
+    var last=new Date(yy2,mm2,0).getDate();
+    var out2=[];
+    for(var dd=1; dd<=last; dd++){
+      var ds=yy2+'-'+String(mm2).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
+      var b3=map[ds]||{k:ds,date:ds,y:yy2,m:mm2-1,ships:0,q:0,v:0};
+      b3.y=yy2; b3.m=mm2-1; b3.date=ds;
+      var wd=new Date(yy2,mm2-1,dd).getDay(); // 0=Sun .. 5=Fri 6=Sat
+      b3.isFriday = (wd===5);
+      b3.empty = !(b3.ships||b3.q||b3.v);
+      b3.weekStart = (wd===6); // السبت بداية الأسبوع
+      out2.push(b3);
+    }
+    return out2;
   }
 
   function labelOf(r){
@@ -407,53 +441,59 @@
     var a=buildAgg();
     var tS=0,tQ=0,tV=0;
     a.forEach(function(b){ tS+=b.ships; tQ+=b.q; tV+=b.v; });
-    $('repTitle').textContent = S.view==='month' ? 'الشحنات شهر بشهر' : 'الشحنات يوم بيوم';
-    var any=S.days.length? S.days[S.days.length-1].date : '';
-    var last=S.days.length? S.days[0].date : '';
-    $('repMeta').textContent=(S.year||'كل السنوات')+(S.channel?(' · '+S.channel):'')+(S.days.length?(' · السجل من '+dmy(any)+' إلى '+dmy(last)):'');
+    $('repTitle').textContent = S.view==='month' ? ('الشحنات شهر بشهر — '+(currentYear()||'')) : ('الشحنات يوم بيوم — '+monthLabel(currentMonth()));
+    $('repMeta').textContent = S.channel || '';
     $('kpis').innerHTML=[
       ['عدد الشحنات', num(tS), 'فاتورة distinct'],
       ['الكمية (فرط)', num(tQ), 'Out Quantity'],
-      ['القيمة (د.ع)', num(tV), 'Delivery Value'],
-      ['متوسط الشحنة', num(tS? tV/tS : NaN), 'قيمة الشحنة بالدينار']
+      ['قيمة اليوم (د.ع)', num(tV), 'Delivery Value']
     ].map(function(k){ return '<div class="kpi"><div class="lbl">'+k[0]+'</div><div class="val">'+k[1]+'</div><div class="sub">'+k[2]+'</div></div>'; }).join('');
 
-    var maxV=a.reduce(function(m,b){return Math.max(m,b.v);},1);
-    var asc=a.slice().reverse().slice(-60);
-    $('bars').innerHTML=asc.map(function(b){
-      var h=Math.max(3,Math.round(b.v/maxV*140));
-      return '<div class="bar" style="height:'+h+'px" title="'+labelOf(b)+' — '+num(b.v)+'"></div>';
-    }).join('')||'<p class="note">مفيش بيانات</p>';
-
-    var pages=Math.max(1,Math.ceil(a.length/S.pageSize));
-    if(S.page>pages) S.page=pages;
-    var sl=a.slice((S.page-1)*S.pageSize, S.page*S.pageSize);
-    var vMap={};
-    a.forEach(function(b){ vMap[(b.date||b.k)]=b.v; });
+    var vMap={}; a.forEach(function(b){ vMap[b.k]=b.v; });
     function prevKeyOf(b){
       if(S.view==='month'){ var mm=b.m-1, yy=b.y; if(mm<0){ mm=11; yy--; } return yy+'-'+String(mm+1).padStart(2,'0'); }
       var dt=new Date(b.y,b.m,parseInt(String(b.date).slice(8,10),10));
       dt.setDate(dt.getDate()-1);
       return ymd(dt);
     }
-    function growthCell(b){
-      var pk=prevKeyOf(b), pv=vMap[pk];
+    function growthHTML(b){
+      var pv=vMap[prevKeyOf(b)];
       if(pv==null||!isFinite(pv)||pv===0) return '<td class="num">—</td>';
       var g=(b.v-pv)/pv*100;
       var col=g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99');
       var arrow=g>0?'▲':(g<0?'▼':'—');
       return '<td class="num" style="color:'+col+';font-weight:700">'+arrow+' '+Math.abs(g).toFixed(1)+'%</td>';
     }
-    var head='<thead><tr><th>'+(S.view==='month'?'الشهر':'اليوم')+'</th><th class="num">عدد الشحنات</th><th class="num">الكمية (فرط)</th><th class="num">القيمة (د.ع)</th><th class="num">متوسط الشحنة</th><th class="num">نسبة النمو %</th></tr></thead>';
-    var body=sl.map(function(b){
-      return '<tr class="rowclick" data-k="'+(b.date||b.k)+'" style="cursor:pointer"><td>'+labelOf(b)+' <span class="note">›</span></td><td class="num">'+num(b.ships)+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td><td class="num">'+num(b.ships? b.v/b.ships : NaN)+'</td>'+growthCell(b)+'</tr>';
+
+    var maxV=a.reduce(function(mx,b){return Math.max(mx,b.v);},1);
+    $('bars').innerHTML=a.map(function(b){
+      var h=Math.max(2,Math.round(b.v/maxV*140));
+      return '<div class="bar" style="height:'+h+'px;'+(b.empty?'opacity:.25':'')+'" title="'+labelOf(b)+' — '+num(b.v)+'"></div>';
+    }).join('')||'<p class="note">مفيش بيانات</p>';
+
+    var head='<thead><tr><th>'+(S.view==='month'?'الشهر':'اليوم')+'</th><th class="num">عدد الشحنات</th><th class="num">الكمية (فرط)</th><th class="num">قيمة اليوم (د.ع)</th><th class="num">نسبة النمو %</th></tr></thead>';
+    var body=a.map(function(b){
+      var cls='rowclick';
+      if(S.view==='day'){
+        if(b.empty && b.isFriday) cls+=' off';
+        else if(b.empty) cls+=' zero';
+        if(b.weekStart) cls+=' wkstart';
+      }
+      var dayCell = labelOf(b) + (S.view==='day' && b.empty && b.isFriday ? ' <span class="pill">إجازة</span>' : '');
+      return '<tr class="'+cls+'" data-k="'+(b.date||b.k)+'"><td>'+dayCell+' <span class="note">›</span></td><td class="num">'+num(b.ships)+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td>'+growthHTML(b)+'</tr>';
     }).join('');
-    var foot='<tr class="total"><td>الإجمالي</td><td class="num">'+num(tS)+'</td><td class="num">'+num(tQ)+'</td><td class="num">'+num(tV)+'</td><td class="num">'+num(tS? tV/tS : NaN)+'</td><td></td></tr>';
+    var foot='<tr class="total"><td>الإجمالي</td><td class="num">'+num(tS)+'</td><td class="num">'+num(tQ)+'</td><td class="num">'+num(tV)+'</td><td></td></tr>';
     $('tbl').innerHTML=head+'<tbody>'+body+foot+'</tbody>';
-    $('pageInfo').textContent='صفحة '+S.page+' من '+pages+' · '+num(a.length)+' '+(S.view==='month'?'شهر':'يوم');
+    $('pageInfo').textContent='';
     $('viewDay').classList.toggle('on',S.view==='day');
     $('viewMonth').classList.toggle('on',S.view==='month');
-    $('defNote').textContent='السجل تراكمي: كل رفعة بتتدمج على الأيام، ونفس اليوم بيتحدّث مش بيتكرر. عدد الشحنات = فواتير distinct (الفاتورة المتكررة مع كل سطر بتتعد مرة واحدة).';
+    $('defNote').textContent='السجل تراكمي: كل رفعة بتتدمج على الأيام. عدد الشحنات = فواتير distinct. الصفوف الرمادية = أيام إجازة بدون شحن.';
+  }
+
+  function monthLabel(mk){
+    if(!mk) return '';
+    var p=mk.split('-');
+    return MONTHS[+p[1]-1]+' '+p[0];
   }
 
   async function renderBatches(){
@@ -616,12 +656,11 @@
     try{ await openDB(); document.body.setAttribute('data-db','ok'); }
     catch(err){ MEM={days:[],docs:[],batches:[],items:[]}; document.body.setAttribute('data-db','mem'); }
     $('fileInput').addEventListener('change',function(e){ handleFiles(e.target.files); });
-    $('fYear').addEventListener('change',function(){ S.year=this.value; S.page=1; render(); });
-    $('fChannel').addEventListener('change',function(){ S.channel=this.value; S.page=1; render(); });
-    $('viewDay').addEventListener('click',function(){ S.view='day'; S.page=1; render(); });
-    $('viewMonth').addEventListener('click',function(){ S.view='month'; S.page=1; render(); });
-    $('prevPage').addEventListener('click',function(){ if(S.page>1){ S.page--; render(); } });
-    $('nextPage').addEventListener('click',function(){ S.page++; render(); });
+    $('fYear').addEventListener('change',function(){ S.year=this.value; fillFilters(); render(); });
+    $('fChannel').addEventListener('change',function(){ S.channel=this.value; render(); renderItems(); });
+    $('viewDay').addEventListener('click',function(){ S.view='day'; $('fMonth').classList.remove('hidden'); render(); });
+    $('viewMonth').addEventListener('click',function(){ S.view='month'; $('fMonth').classList.add('hidden'); render(); });
+    $('fMonth').addEventListener('change',function(){ S.month=this.value; render(); });
     $('btnPrint').addEventListener('click',function(){ window.print(); });
     $('btnCloseDetail').addEventListener('click',function(){ $('detailCard').classList.add('hidden'); });
     $('tbl').addEventListener('click',function(e){ var tr=e.target.closest('tr.rowclick'); if(tr){ var k=tr.getAttribute('data-k'); if(S.view==='month'){ var d=S.days.filter(function(x){return (x.y+'-'+String(x.m+1).padStart(2,'0'))===k;}).sort()[0]; if(d) k=d.date; } showDetail(k); } });
