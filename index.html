@@ -33,6 +33,13 @@ body { font-size:10pt; }
 .badge { background:#f3eefc !important; color:#4c1d95 !important; }
 .detail-note { display:block !important; }
 </style>
+<style id="portalHomeCss">
+@media(max-width:640px){
+  .topbar .portal-home .ph-txt{display:none}
+  .topbar .portal-home{padding:8px 9px;flex:0 0 auto}
+}
+.topbar .portal-home{flex:0 0 auto}
+</style>
 </head>
 <body>
 
@@ -60,7 +67,7 @@ body { font-size:10pt; }
       </select>
     </label>
     <button class="btn primary" id="btnNewFile" hidden>ارفع ملفك</button>
-    <a class="btn small" href="https://khaledeltony.github.io/morning-brief/" title="الصفحة الرئيسية" style="text-decoration:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/></svg> الرئيسية</a>
+    <a class="btn small portal-home" href="https://khaledeltony.github.io/morning-brief/" title="الصفحة الرئيسية" aria-label="الصفحة الرئيسية" style="text-decoration:none"><svg viewBox="0 0 24 24" width="16" height="16" style="width:16px;height:16px;flex:0 0 auto" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/></svg><span class="ph-txt">الرئيسية</span></a>
   </div>
 </header>
 
