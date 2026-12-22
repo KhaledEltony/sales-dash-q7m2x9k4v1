@@ -394,6 +394,7 @@
     await renderBatches();
     render();
     if(document.getElementById('itApply') && S.items.length) renderItems();
+    if(document.getElementById('catCard') && typeof applyTab==='function') applyTab();
   }
 
   function fillFilters(){
