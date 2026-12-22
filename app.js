@@ -40,8 +40,17 @@
   var CH_OBUR = 'مبيعات العبور';
   var CH_DIRECT = 'البيع المباشر';
   function classifyChannel(v) {
-    var s = String(v == null ? '' : v).toLowerCase();
+    var s = String(v == null ? '' : v).toLowerCase().trim();
+    if (!s) return null;
     return /eubur|عبور/.test(s) ? CH_OBUR : CH_DIRECT;
+  }
+  /* لما الملف مافيهوش عمود قناة: القناة بتتحدد من مجموعة العميل/المورد */
+  function classifyChannelGroup(v) {
+    var s = String(v == null ? '' : v).toLowerCase().trim();
+    if (!s) return null;
+    if (/direct|مباشر/.test(s)) return CH_DIRECT;
+    if (/customer|عبور|عملاء|زبون/.test(s)) return CH_OBUR;
+    return null;
   }
 
   /* ---- الأقسام الثلاثة: المبيعات / التحويل الداخلي / الاستلامات ---- */
@@ -196,8 +205,9 @@
     { key: 'date', label: 'التاريخ', kw: ['posting date', 'shipping date', 'movement date', 'docdate', 'doc date', 'invoice date', 'order date', 'تاريخ', 'التاريخ', 'date', 'يوم', 'day'] },
     { key: 'value', label: 'قيمة البيع (اختياري)', kw: ['item line total iqd', 'line total', 'item line total', 'sales amount', 'net sales', 'total amount', 'قيمة البيع', 'قيمة', 'مبيعات', 'إجمالي', 'اجمالي', 'صافي', 'amount', 'sales', 'total', 'value', 'revenue', 'net sales'] },
     { key: 'qty', label: 'الكمية', kw: ['out quantity', 'net quantity', 'quantity', 'qty', 'units', 'الكمية', 'كمية', 'عدد'] },
-    { key: 'customer', label: 'العميل (اختياري)', kw: ['customer name', 'cardname', 'card name', 'اسم العميل', 'العميل', 'customer', 'client', 'الزبون', 'account'] },
+    { key: 'customer', label: 'العميل (اختياري)', kw: ['customer name', 'vendor name', 'supplier name', 'bp name', 'cardname', 'card name', 'اسم العميل', 'اسم المورد', 'العميل', 'customer', 'vendor', 'supplier', 'client', 'الزبون', 'account'] },
     { key: 'channel', label: 'قناة البيع (اختياري)', kw: ['sales channel', 'channel', 'قناة', 'قنوات البيع', 'slpname', 'sales employee'] },
+    { key: 'chgroup', label: 'مجموعة العميل (تُستخدم لقناة البيع)', kw: ['vendor group name', 'customer group name', 'bp group name', 'business partner group', 'vendor group', 'customer group', 'sales channel group'] },
     { key: 'icode', label: 'كود الصنف (اختياري)', kw: ['item code', 'itemcode', 'item no', 'sku', 'كود الصنف', 'كود'] },
     { key: 'mtype', label: 'نوع الحركة (اختياري)', kw: ['transaction type name', 'transaction type', 'movement type', 'نوع الحركة', 'نوع العملية', 'نوع العمليه'] },
     { key: 'dim', label: 'المخزن / الفرع (اختياري)', kw: ['warehouse name', 'warehouse code', 'warehouse', 'مستودع', 'المستودع', 'مخزن', 'فرع', 'branch', 'slpname', 'sales employee'] },
@@ -466,7 +476,8 @@
         i: mapping.item != null ? cellStr(row[mapping.item], 'غير محدد') : 'غير محدد',
         cat: mapping.category != null ? cellStr(row[mapping.category], 'غير مصنف') : null,
         t: mapping.mtype != null ? classifyType(row[mapping.mtype]) : null,
-        ch: mapping.channel != null ? classifyChannel(row[mapping.channel]) : null,
+        ch: mapping.channel != null ? classifyChannel(row[mapping.channel])
+          : (mapping.chgroup != null ? classifyChannelGroup(row[mapping.chgroup]) : null),
         ic: mapping.icode != null ? cellStr(row[mapping.icode], '') : '',
         q: isNaN(q) ? 0 : q,
         v: v,
@@ -707,7 +718,7 @@
       if (f.type && r.t !== f.type) return false;
       if (state.section && r.t !== state.section) return false;
       if (state.catGroup && catGroupOf(r) !== state.catGroup) return false;
-      if (f.channel && r.ch !== f.channel) return false;
+      if (f.channel && (!state.section || state.section === TYPE_SALES) && r.ch !== f.channel) return false;
       if (f.warehouse && r.w !== f.warehouse) return false;
       if (f.customer && r.c !== f.customer) return false;
       if (f.category && (r.cat || r.i) !== f.category) return false;
@@ -715,11 +726,36 @@
     });
   }
 
+  /* المخازن بتتعرض حسب القسم: قسم المبيعات بيوري مخازن البيع بس */
+  function fillWarehouseOptions(whsMap) {
+    var sel = $('fWarehouse');
+    if (!sel) return;
+    var whs = whsMap;
+    if (!whs) {
+      whs = {};
+      var src = state.section ? state.rows.filter(function (r) { return r.t === state.section; }) : state.rows;
+      src.forEach(function (r) { if (r.w != null) whs[r.w] = (whs[r.w] || 0) + r.v; });
+    }
+    var arr = Object.keys(whs).sort(function (a, b) { return whs[b] - whs[a]; });
+    var cur = sel.value;
+    var allLabel = 'كل المخازن';
+    if (state.section && arr.length) allLabel = 'كل المخازن (' + num(arr.length) + ')';
+    sel.innerHTML = '<option value="">' + allLabel + '</option>' + arr.map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
+    }).join('');
+    if (cur && arr.indexOf(cur) >= 0) {
+      sel.value = cur;
+    } else {
+      sel.value = '';
+      if (state.filter) state.filter.warehouse = '';
+    }
+  }
+
   function populateFilters() {
     var custs = {}, cats = {}, whs = {}, years = {}, min = null, max = null;
     state.rows.forEach(function (r) {
       if (r.c != null) custs[r.c] = (custs[r.c] || 0) + r.v;
-      if (r.w != null) whs[r.w] = (whs[r.w] || 0) + r.v;
+      if (r.w != null && (!state.section || r.t === state.section)) whs[r.w] = (whs[r.w] || 0) + r.v;
       var c = r.cat || r.i;
       cats[c] = (cats[c] || 0) + r.v;
       if (r.d) {
@@ -762,7 +798,7 @@
     }
     $('fCustomer').innerHTML = opts(custs, isRecSec() ? 'كل الموردين' : 'كل العملاء');
     state.custOptsHTML = $('fCustomer').innerHTML;
-    $('fWarehouse').innerHTML = opts(whs, 'كل المخازن');
+    fillWarehouseOptions(whs);
     $('fCategory').innerHTML = opts(cats, 'كل الفئات');
     var yearArr = Object.keys(years).sort();
     if (yearArr.length > 1) {
@@ -910,7 +946,11 @@
     if ($('mapGrid') && $('mapGrid').children.length) renderMapping();
     if ($('pcSec')) $('pcSec').textContent = state.section ? ('القسم: ' + secShort()) : 'كل الأقسام';
     var cw = $('chanWrap');
-    if (cw) cw.hidden = !state.hasChannel || (!!state.section && state.section !== TYPE_SALES);
+    if (cw) {
+      var showChan = state.hasChannel && (!state.section || state.section === TYPE_SALES);
+      cw.hidden = !showChan;
+      cw.style.display = showChan ? '' : 'none';
+    }
     var custW = $('custWrap');
     if (custW) {
       custW.hidden = !state.hasCustomers || state.section === TYPE_TRANSFER;
@@ -919,6 +959,27 @@
     }
     var whW = $('whWrap');
     if (whW) whW.hidden = !state.hasWarehouses;
+    if ($('whWrap')) {
+      var whl = $('whWrap').querySelector('label');
+      if (whl) whl.textContent = isSalesSec() ? 'المخزن (FG1 · FG2)' : 'المخزن';
+    }
+    var note = $('secNote');
+    if (note) {
+      if (isSalesSec()) {
+        var saleWhs = [];
+        state.rows.forEach(function (r) {
+          if (r.t === TYPE_SALES && r.w != null && saleWhs.indexOf(r.w) < 0) saleWhs.push(r.w);
+        });
+        saleWhs.sort();
+        note.hidden = false;
+        note.textContent = 'قسم المبيعات بيشتغل من ' + num(saleWhs.length) + ' مخزن بس: ' +
+          (saleWhs.join(' · ') || '—') + ' — والقنوات: ' + CH_OBUR + ' · ' + CH_DIRECT +
+          ' (القناة بتتحدد من مجموعة العميل: Customers = ' + CH_OBUR + ' · Direct sales = ' + CH_DIRECT + ')';
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+      }
+    }
     var h1El = document.querySelector('header h1') || document.querySelector('h1');
     if (h1El) h1El.textContent = docTitle();
     ['printTitle', 'pdfTitle'].forEach(function (id) { var e = $(id); if (e) e.textContent = docTitle(); });
@@ -962,6 +1023,8 @@
     var f = $('fType');
     if (f) f.value = state.section;
     state.tab = 'overview';
+    state.filter.warehouse = '';
+    fillWarehouseOptions();
     renderAll();
     var s = document.querySelector('.sections');
     if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1528,6 +1591,7 @@
     var slice = rows.slice(start, start + state.pageSize);
     var head = '<thead><tr><th>التاريخ</th>' + (state.hasWarehouses ? '<th>المخزن</th>' : '') +
       (showCust() ? '<th>' + (isRecSec() ? 'المورد' : (state.section ? 'العميل' : 'العميل / المورد')) + '</th>' : '') +
+      (state.hasChannel && isSalesSec() ? '<th>قناة البيع</th>' : '') +
       '<th>الفئة</th><th>الصنف</th><th class="num">الكمية</th>' + (isVal ? '<th class="num">القيمة</th>' : '') +
       (hasCost ? '<th class="num">التكلفة</th><th class="num">الهامش</th>' : '') + '</tr></thead>';
     var body = slice.map(function (r) {
@@ -1535,6 +1599,7 @@
       return '<tr><td class="num">' + (r.d ? dmy(r.d) : '—') + '</td>' +
         (state.hasWarehouses ? '<td>' + esc(r.w || '—') + '</td>' : '') +
         (showCust() ? '<td>' + esc(r.c || '—') + '</td>' : '') +
+        (state.hasChannel && isSalesSec() ? '<td>' + esc(r.ch || '—') + '</td>' : '') +
         '<td class="muted">' + esc(r.cat || '—') + '</td>' +
         '<td>' + esc(itemLabel(r.i, r.ic)) + '</td>' +
         '<td class="num">' + numQ(r.q) + '</td>' +

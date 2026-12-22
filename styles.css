@@ -358,3 +358,7 @@ body.light .chips .chip.active { background:#ede7fb; border-color:#c9b8f5; color
 
 .kpi .kpi-value .kpi-sm { font-size:14px; font-weight:600; line-height:1.45; display:block; }
 body.light .kpi .kpi-value .kpi-sm { font-size:13px; }
+
+/* ملاحظة القسم: مخازن وقنوات القسم الحالي */
+.sec-note{margin:8px 2px 0;font-size:12.8px;line-height:1.9;color:var(--muted);background:rgba(139,92,246,.10);border:1px solid rgba(139,92,246,.35);border-radius:10px;padding:7px 12px}
+.sec-note b{color:var(--txt);font-weight:700}
