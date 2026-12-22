@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>تقرير الشحنات — ملخص الإدارة</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --txt:#14213d; --muted:#6b7a99; --line:#e3e8f2;
+    --accent:#1f4fd8; --accent2:#0f9d6e; --warn:#c2410c; --head:#eef3ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
+  header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  header.top h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
+  .chip{background:#e8eefc;color:#1f4fd8;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700}
+  .spacer{flex:1}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--txt);border-radius:11px;padding:8px 14px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit}
+  .btn:hover{border-color:#c9d6f5}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(16,32,64,.04)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  select,input[type=file]{font-family:inherit;font-size:13.5px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--txt)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .kpi .lbl{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .kpi .val{font-size:22px;font-weight:800;letter-spacing:-.4px;direction:ltr;text-align:right}
+  .kpi .sub{font-size:11.5px;color:var(--muted);margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+  th{background:var(--head);font-size:12.5px;color:#20325c;font-weight:800;position:sticky;top:0}
+  td.num,th.num{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+  tr.total td{background:#f0fbf5;font-weight:800;border-top:2px solid #cdebd9}
+  .scroll{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:170px;padding:8px 4px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .bar{flex:1 0 14px;background:linear-gradient(180deg,#4f7cf0,#1f4fd8);border-radius:6px 6px 0 0;min-height:3px;position:relative}
+  .bar span{position:absolute;bottom:-20px;right:50%;transform:translateX(50%);font-size:9.5px;color:var(--muted);white-space:nowrap}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.8}
+  .gate{max-width:460px;margin:12vh auto}
+  .rolegrid{display:grid;gap:10px;margin-top:12px}
+  .rolecard{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;font-family:inherit;font-size:14.5px;font-weight:700;text-align:right}
+  .rolecard:hover{border-color:var(--accent)}
+  .hidden{display:none!important}
+  @media print{
+    body{background:#fff}
+    .no-print{display:none!important}
+    .card{box-shadow:none;border-color:#ccd}
+    .scroll{max-height:none;overflow:visible}
+    th{position:static}
+    @page{size:A4;margin:12mm}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- role gate -->
+  <div id="gate" class="gate">
+    <div class="card">
+      <h1 style="margin:0 0 6px;font-size:19px">تقرير الشحنات — ملخص الإدارة</h1>
+      <p class="note" style="margin:0">الصفحة دي للأدمن فقط. اختار الدور عشان تدخل.</p>
+      <div class="rolegrid" id="rolegrid"></div>
+    </div>
+  </div>
+
+  <!-- report -->
+  <div id="app" class="hidden">
+    <header class="top no-print">
+      <h1>تقرير الشحنات — ملخص الإدارة</h1>
+      <span class="chip" id="roleChip">أدمن</span>
+      <div class="spacer"></div>
+      <button class="btn" id="btnSwitch">تبديل الدور</button>
+      <button class="btn" id="btnPrint">طباعة / PDF</button>
+    </header>
+
+    <div class="card no-print">
+      <div class="row">
+        <label class="btn primary" style="display:inline-block">
+          ارفع ملف SAP
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+        </label>
+        <select id="fYear"><option value="">كل السنوات</option></select>
+        <select id="fChannel"><option value="">كل القنوات</option></select>
+        <div class="spacer"></div>
+        <button class="btn" id="viewDay">يومي</button>
+        <button class="btn" id="viewMonth">شهري</button>
+      </div>
+      <p class="note" id="srcNote" style="margin:10px 0 0">لسه مفيش ملف — ارفع تصدير SAP.</p>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-size:16.5px" id="repTitle">الشحنات يوم بيوم</h2>
+        <span class="note" id="repMeta"></span>
+      </div>
+      <div class="kpis" id="kpis" style="margin:12px 0 14px"></div>
+      <div class="bars" id="bars"></div>
+      <div class="scroll" style="margin-top:26px">
+        <table id="tbl"></table>
+      </div>
+      <p class="note" id="defNote" style="margin:10px 0 0"></p>
+    </div>
+
+    <div class="card hidden" id="detailCard">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-size:15.5px" id="detailTitle">تفاصيل اليوم</h2>
+        <button class="btn no-print" id="btnCloseDetail">إغلاق</button>
+      </div>
+      <p class="note" id="detailSrc" style="margin:8px 0 10px"></p>
+      <div class="scroll" style="max-height:340px"><table id="detailTbl"></table></div>
+    </div>
+  </div>
+</div>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  var ROLES=[{id:'admin',name:'أدمن'},{id:'entry',name:'مسؤول الإدخال'},{id:'ship',name:'مسؤول الشحن'}];
+  var S={rows:[], view:'day', year:'', channel:'', src:'', shape:''};
+  var $=function(id){return document.getElementById(id);};
+  var nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+  function num(v){ return (v==null||!isFinite(v))?'—':nf.format(v); }
+  var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+
+  function role(){ try{ return localStorage.getItem('shipReportRole')||''; }catch(e){ return ''; } }
+  function setRole(r){ try{ localStorage.setItem('shipReportRole',r); }catch(e){} }
+
+  function renderGate(){
+    var g=$('rolegrid'); g.innerHTML='';
+    ROLES.forEach(function(r){
+      var b=document.createElement('button'); b.type='button'; b.className='rolecard';
+      b.innerHTML='<span style="flex:1">'+r.name+'</span><span style="color:#6b7a99;font-size:12px">'+(r.id==='admin'?'يدخل':'مش مسموح')+'</span>';
+      b.onclick=function(){
+        setRole(r.id);
+        if(r.id==='admin'){ $('gate').classList.add('hidden'); $('app').classList.remove('hidden'); boot(); }
+        else { b.style.borderColor='#c2410c'; b.querySelector('span:last-child').textContent='الصفحة للأدمن بس'; }
+      };
+      g.appendChild(b);
+    });
+  }
+
+  /* ---------- parsing ---------- */
+  function parseDate(v){
+    if(v==null||v==='') return null;
+    if(v instanceof Date) return v;
+    var s=String(v).trim();
+    var m=s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
+    if(m){ var y=+m[3]; if(y<100) y+=2000; return new Date(y,+m[2]-1,+m[1]); }
+    m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+    var d=new Date(s); return isNaN(d.getTime())?null:d;
+  }
+  function toNum(v){
+    if(v==null||v==='') return NaN;
+    if(typeof v==='number') return v;
+    var s=String(v).replace(/,/g,'').replace(/\s/g,'').trim();
+    var n=parseFloat(s); return isNaN(n)?NaN:n;
+  }
+  function norm(h){ return String(h==null?'':h).toLowerCase().replace(/[_\-\.\/]+/g,' ').replace(/\s+/g,' ').trim(); }
+
+  function readFile(file){
+    var fr=new FileReader();
+    fr.onload=function(e){
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+      var ws=wb.Sheets[wb.SheetNames[0]];
+      var aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
+      ingest(aoa,file.name);
+    };
+    fr.readAsArrayBuffer(file);
+  }
+
+  function ingest(aoa,fileName){
+    // find header row (first row with a date-ish + numeric columns)
+    var hi=-1;
+    for(var i=0;i<Math.min(aoa.length,12);i++){
+      var cells=(aoa[i]||[]).map(norm);
+      if(cells.some(function(c){return c.indexOf('date')>=0||c.indexOf('تاريخ')>=0;})){ hi=i; break; }
+    }
+    if(hi<0){ alert('مفيش صف عناوين فيه عمود تاريخ.'); return; }
+    var head=(aoa[hi]||[]).map(norm);
+    function find(keys){
+      for(var k=0;k<keys.length;k++){ var idx=head.indexOf(keys[k]); if(idx>=0) return idx; }
+      for(var k2=0;k2<keys.length;k2++){ for(var c=0;c<head.length;c++){ if(head[c].indexOf(keys[k2])>=0) return c; } }
+      return -1;
+    }
+    var cDate=find(['date','تاريخ','posting date','posting  date']);
+    var cShip=find(['# of shipments','of shipments','shipments','عدد الشحنات','شحنات','عدد السيارات']);
+    var cQty =find(['out quantity','out  quantity','quantity','الكمية','كمية']);
+    var cVal =find(['delivery value iqd','delivery value','value iqd','value','القيمة','قيمة']);
+    var cChan=find(['sales channel','channel','القناة','قناة']);
+    var cType=find(['transaction type name','transaction type','نوع الحركة']);
+    var cDoc =find(['base document number','document number','رقم المستند']);
+    var cGrp =find(['vendor group name','vendor group','group name','المجموعة']);
+
+    if(cDate<0||cQty<0||cVal<0){ alert('الملف لازم يكون فيه: التاريخ + الكمية + القيمة.'); return; }
+
+    var pivotShape = cShip>=0 && cType<0;
+    var out=[]; var skipped=0;
+    for(var r=hi+1;r<aoa.length;r++){
+      var row=aoa[r]||[];
+      var d=parseDate(row[cDate]);
+      if(!d){ continue; }
+      if(cType>=0){
+        var t=String(row[cType]||'').toLowerCase();
+        if(!/delivery|invoice|sale|بيع|مبيعات/.test(t)) { skipped++; continue; }
+      }
+      var q=toNum(row[cQty]); var v=toNum(row[cVal]);
+      if(isNaN(v)&&isNaN(q)) continue;
+      var ch='';
+      if(cChan>=0) ch=String(row[cChan]||'').trim();
+      else if(cGrp>=0){
+        var g=String(row[cGrp]||'').toLowerCase();
+        ch = /direct|مباشر/.test(g) ? 'البيع المباشر' : (/customer|عبور|عملاء/.test(g) ? 'مبيعات العبور' : '');
+      }
+      out.push({d:d, y:d.getFullYear(), m:d.getMonth(), q:isNaN(q)?0:q, v:isNaN(v)?0:v,
+        ships: cShip>=0 ? (toNum(row[cShip])||0) : NaN,
+        doc: cDoc>=0 ? String(row[cDoc]||'') : '', ch:ch});
+    }
+    if(!out.length){ alert('مفيش صفوف Delivery في الملف ده.'); return; }
+    S.rows=out; S.src=fileName; S.shape = pivotShape ? 'pivot' : 'movement';
+    fillFilters();
+    render();
+  }
+
+  function fillFilters(){
+    var years={}, chans={};
+    S.rows.forEach(function(r){ years[r.y]=true; if(r.ch) chans[r.ch]=true; });
+    var ys=Object.keys(years).sort();
+    $('fYear').innerHTML='<option value="">كل السنوات</option>'+ys.map(function(y){return '<option value="'+y+'">'+y+'</option>';}).join('');
+    var cs=Object.keys(chans);
+    $('fChannel').innerHTML='<option value="">كل القنوات</option>'+cs.map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join('');
+    $('fChannel').disabled = cs.length===0;
+    S.year=''; S.channel='';
+  }
+
+  function filtered(){
+    return S.rows.filter(function(r){
+      if(S.year && String(r.y)!==S.year) return false;
+      if(S.channel && r.ch!==S.channel) return false;
+      return true;
+    });
+  }
+
+  function agg(rows){
+    var map={};
+    rows.forEach(function(r){
+      var k = S.view==='month' ? (r.y+'-'+String(r.m+1).padStart(2,'0')) : (r.y+'-'+String(r.m+1).padStart(2,'0')+'-'+String(r.d.getDate()).padStart(2,'0'));
+      var b=map[k]||(map[k]={k:k, ships:0, docs:{}, q:0, v:0, n:0, d:r.d});
+      if(!isNaN(r.ships)) b.ships+=r.ships;
+      else if(r.doc) b.docs[r.doc]=1;
+      b.q+=r.q; b.v+=r.v; b.n++;
+      map[k]=b;
+    });
+    var arr=Object.keys(map).sort().map(function(k){
+      var b=map[k];
+      if(isNaN(b.ships)||b.ships===0) b.ships=Object.keys(b.docs).length;
+      return b;
+    });
+    return arr;
+  }
+
+  function label(k){
+    var p=k.split('-');
+    if(S.view==='month') return MONTHS[+p[1]-1]+' '+p[0];
+    return p[2]+'/'+p[1]+'/'+p[0];
+  }
+
+  function render(){
+    var rows=filtered();
+    var a=agg(rows);
+    var totShips=0, totQ=0, totV=0;
+    a.forEach(function(b){ totShips+=b.ships; totQ+=b.q; totV+=b.v; });
+    $('repTitle').textContent = S.view==='month' ? 'الشحنات شهر بشهر' : 'الشحنات يوم بيوم';
+    $('repMeta').textContent = (S.year||'كل السنوات')+(S.channel?(' · '+S.channel):'');
+    $('kpis').innerHTML=[
+      ['عدد الشحنات', num(totShips), S.shape==='pivot'?'من عمود # Of Shipments':'عدد مستندات Delivery'],
+      ['الكمية (فرط)', num(totQ), 'Out Quantity'],
+      ['القيمة (د.ع)', num(totV), 'Delivery Value IQD'],
+      ['متوسط الشحنة', num(totShips? totV/totShips : NaN), 'قيمة الشحنة بالدينار']
+    ].map(function(k){ return '<div class="kpi"><div class="lbl">'+k[0]+'</div><div class="val">'+k[1]+'</div><div class="sub">'+k[2]+'</div></div>'; }).join('');
+
+    var maxV=a.reduce(function(m,b){return Math.max(m,b.v);},1);
+    $('bars').innerHTML = a.map(function(b){
+      var h=Math.max(3,Math.round(b.v/maxV*150));
+      return '<div class="bar" style="height:'+h+'px" title="'+label(b.k)+' — '+num(b.v)+'"><span>'+label(b.k).replace('/2026','')+'</span></div>';
+    }).join('') || '<p class="note">مفيش بيانات</p>';
+
+    var head='<thead><tr><th>'+(S.view==='month'?'الشهر':'اليوم')+'</th><th class="num">عدد الشحنات</th><th class="num">الكمية (فرط)</th><th class="num">القيمة (د.ع)</th><th class="num">متوسط الشحنة</th></tr></thead>';
+    var body=a.map(function(b){
+      return '<tr class="rowclick" data-k="'+b.k+'" style="cursor:pointer"><td>'+label(b.k)+' <span class="note">›</span></td><td class="num">'+num(b.ships)+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td><td class="num">'+num(b.ships? b.v/b.ships : NaN)+'</td></tr>';
+    }).join('');
+    var foot='<tr class="total"><td>الإجمالي</td><td class="num">'+num(totShips)+'</td><td class="num">'+num(totQ)+'</td><td class="num">'+num(totV)+'</td><td class="num">'+num(totShips? totV/totShips : NaN)+'</td></tr>';
+    $('tbl').innerHTML=head+'<tbody>'+body+foot+'</tbody>';
+
+    $('srcNote').textContent='المصدر: '+S.src+' — '+(S.shape==='pivot'?'ملف Pivot من SAP (أرقام SAP زي ما هي).':'ملف حركة (محسوب: مستندات Delivery + Out Quantity + Item Line Total).');
+    $('defNote').textContent = S.shape==='pivot'
+      ? 'الأرقام مأخوذة من تصدير SAP نفسه: Date · # Of Shipments · Out Quantity · Delivery Value IQD.'
+      : 'عدد الشحنات هنا = عدد مستندات Delivery المختلفة في اليوم (Base Document Number). لو رقم SAP مختلف، يبقى تعريف «عدد السيارات» في SAP مش عدد المستندات — ارفع تصدير الـPivot وبيتقرأ زي ما هو.';
+    $('viewDay').classList.toggle('on', S.view==='day');
+    $('viewMonth').classList.toggle('on', S.view==='month');
+  }
+
+  function showDetail(k){
+    var rows=filtered().filter(function(r){
+      var kk = S.view==='month' ? (r.y+'-'+String(r.m+1).padStart(2,'0')) : (r.y+'-'+String(r.m+1).padStart(2,'0')+'-'+String(r.d.getDate()).padStart(2,'0'));
+      return kk===k;
+    });
+    var byDoc={};
+    rows.forEach(function(r){
+      var key = r.doc || '(بدون رقم)';
+      var b=byDoc[key]||(byDoc[key]={doc:key, lines:0, q:0, v:0});
+      b.lines++; b.q+=r.q; b.v+=r.v; byDoc[key]=b;
+    });
+    var list=Object.keys(byDoc).sort().map(function(d){return byDoc[d];});
+    var tq=0,tv=0; list.forEach(function(b){tq+=b.q; tv+=b.v;});
+    $('detailTitle').textContent='تفاصيل '+label(k)+' — '+list.length+' فاتورة';
+    $('detailSrc').textContent='المصدر: '+S.src+' · الرفعة الحالية · '+(S.channel||'كل القنوات')+' · '+(S.year||'كل السنوات')+(S.shape==='pivot'?' · ملف Pivot مافيهوش أرقام فواتير، ارفع تصدير الحركة عشان الـdrill-down.':'');
+    $('detailTbl').innerHTML='<thead><tr><th>رقم الفاتورة</th><th class="num">عدد السطور</th><th class="num">الكمية</th><th class="num">القيمة</th></tr></thead><tbody>'+
+      list.map(function(b){ return '<tr><td style="direction:ltr;text-align:right">'+b.doc+'</td><td class="num">'+b.lines+'</td><td class="num">'+num(b.q)+'</td><td class="num">'+num(b.v)+'</td></tr>'; }).join('')+
+      '<tr class="total"><td>الإجمالي</td><td class="num">'+rows.length+'</td><td class="num">'+num(tq)+'</td><td class="num">'+num(tv)+'</td></tr></tbody>';
+    $('detailCard').classList.remove('hidden');
+    $('detailCard').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+  function boot(){
+    renderGate();
+    $('fileInput').addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; if(f) readFile(f); });
+    $('fYear').addEventListener('change',function(){ S.year=this.value; render(); });
+    $('fChannel').addEventListener('change',function(){ S.channel=this.value; render(); });
+    $('viewDay').addEventListener('click',function(){ S.view='day'; render(); });
+    $('viewMonth').addEventListener('click',function(){ S.view='month'; render(); });
+    $('btnPrint').addEventListener('click',function(){ window.print(); });
+    $('tbl').addEventListener('click',function(e){
+      var tr=e.target.closest('tr.rowclick');
+      if(tr) showDetail(tr.getAttribute('data-k'));
+    });
+    $('btnCloseDetail').addEventListener('click',function(){ $('detailCard').classList.add('hidden'); });
+    $('btnSwitch').addEventListener('click',function(){ setRole(''); $('app').classList.add('hidden'); $('gate').classList.remove('hidden'); renderGate(); });
+    S.view='day'; render();
+  }
+
+  var qp=(location.search||'').match(/[?&]role=([a-z]+)/);
+  if(qp && qp[1]==='admin'){ setRole('admin'); }
+
+  if(role()==='admin'){ $('gate').classList.add('hidden'); $('app').classList.remove('hidden'); boot(); }
+  else { renderGate(); }
+})();
+</script>
+</body>
+</html>
