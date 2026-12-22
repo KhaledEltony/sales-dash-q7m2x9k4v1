@@ -525,6 +525,7 @@
     return ymd(d);
   }
   function renderItems(){
+    if($('itCat') && $('itCat').options.length<2 && S.items.length) fillItemCats();
     if(!S.items.length){ $('itTbl').innerHTML='<tbody><tr><td class="note">مفيش بيانات أصناف — ارفع ملف حركة (فيه أعمدة الصنف والكمية).</td></tr></tbody>'; $('itemsMeta').textContent=''; return; }
     var from=$('itFrom').value, to=$('itTo').value;
     if(!from||!to){
@@ -555,10 +556,24 @@
     var keys={}; Object.keys(m1).forEach(function(k){keys[k]=1;}); Object.keys(m2).forEach(function(k){keys[k]=1;});
     var rows=Object.keys(keys).map(function(k){ return {k:k, name:names[k]||k, a:m1[k]||0, b:m2[k]||0}; });
     rows.sort(function(x,y){ return (y.a-x.a); });
+    var groupRow=null;
+    if(terms.length){
+      var ga=0, gb=0; rows.forEach(function(r){ ga+=r.a; gb+=r.b; });
+      groupRow={name:(q||cat)+' — الإجمالي ('+rows.length+' صنف)', a:ga, b:gb, isGroup:true};
+    }
     var tA=0,tB=0; rows.forEach(function(r){ tA+=r.a; tB+=r.b; });
     var limited=rows.slice(0,80);
+    function rowHTML(r, strong){
+      var g=r.b? ((r.a-r.b)/r.b*100) : null;
+      var col = g==null? '#6b7a99' : (g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99'));
+      var arrow = g==null? '•' : (g>0?'▲':(g<0?'▼':'—'));
+      var gt = g==null? 'جديد' : (arrow+' '+Math.abs(g).toFixed(1)+'%');
+      return '<tr'+(strong?' class="total"':'')+'><td>'+r.name+'</td><td class="num">'+num(r.a)+'</td><td class="num">'+num(r.b)+'</td><td class="num" style="direction:ltr;text-align:left">'+num(r.a-r.b)+'</td><td class="num" style="color:'+col+';font-weight:700">'+gt+'</td></tr>';
+    }
     $('itTbl').innerHTML='<thead><tr><th>الصنف</th><th class="num">كمية '+dmy(from)+' → '+dmy(to)+'</th><th class="num">الفترة السابقة</th><th class="num">الفرق</th><th class="num">النمو %</th></tr></thead><tbody>'+
+      (groupRow? rowHTML(groupRow,true) : '')+
       (limited.map(function(r){
+        if(r.isGroup) return '';
         var g=r.b? ((r.a-r.b)/r.b*100) : null;
         var col = g==null? '#6b7a99' : (g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99'));
         var arrow = g==null? '•' : (g>0?'▲':(g<0?'▼':'—'));
