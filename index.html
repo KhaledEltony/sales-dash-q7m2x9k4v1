@@ -34,11 +34,14 @@ body { font-size:10pt; }
 .detail-note { display:block !important; }
 </style>
 <style id="portalHomeCss">
-@media(max-width:640px){
-  .topbar .portal-home .ph-txt{display:none}
-  .topbar .portal-home{padding:8px 9px;flex:0 0 auto}
-}
 .topbar .portal-home{flex:0 0 auto}
+@media(max-width:640px){
+  .topbar{flex-wrap:wrap;row-gap:8px}
+  .topbar .brand{flex:1 1 100%}
+  .topbar .top-actions{flex:1 1 100%;justify-content:flex-start}
+  .topbar .portal-home .ph-txt{display:none}
+  .topbar .portal-home{padding:8px 9px}
+}
 </style>
 </head>
 <body>
