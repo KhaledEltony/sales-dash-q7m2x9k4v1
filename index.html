@@ -192,7 +192,7 @@ body.print-mode .panel-tab[data-print="0"] { display:none !important; }
         <select id="fType"></select>
       </div>
       <div class="field" id="chanWrap" hidden>
-        <label for="fChannel">قناة البيع</label>
+        <label for="fChannel" id="chanLabel">قناة البيع</label>
         <select id="fChannel"></select>
       </div>
       <div class="field" id="whWrap" hidden>
@@ -254,7 +254,7 @@ body.print-mode .panel-tab[data-print="0"] { display:none !important; }
       <section class="panel-tab active" id="tab-overview">
         <div class="print-head">
           <div>
-            <h1>تحليل أداء المبيعات</h1>
+            <h1 id="printTitle">تحليل حركة المخازن</h1>
             <p id="printMeta"></p>
           </div>
           <div class="print-stamp" id="printStamp"></div>
@@ -416,17 +416,17 @@ body.print-mode .panel-tab[data-print="0"] { display:none !important; }
           <div class="kpis" id="chanCards"></div>
           <div class="grid single">
             <div class="card">
-              <div class="card-head"><h3>الترند الشهري لكل قناة</h3></div>
+              <div class="card-head"><h3 id="chanTrendTitle">الترند الشهري لكل قناة</h3></div>
               <div class="chartbox tall"><canvas id="chanTrend"></canvas></div>
             </div>
           </div>
           <div class="grid">
             <div class="card">
-              <div class="card-head"><h3>أعلى عملاء مبيعات العبور</h3></div>
+              <div class="card-head"><h3 id="chanObourTitle">أعلى عملاء مبيعات العبور</h3></div>
               <div class="table-scroll"><table class="data-table" id="chanObourTable"></table></div>
             </div>
             <div class="card">
-              <div class="card-head"><h3>أعلى عملاء البيع المباشر</h3></div>
+              <div class="card-head"><h3 id="chanDirectTitle">أعلى عملاء البيع المباشر</h3></div>
               <div class="table-scroll"><table class="data-table" id="chanDirectTable"></table></div>
             </div>
           </div>
@@ -473,7 +473,7 @@ body.print-mode .panel-tab[data-print="0"] { display:none !important; }
 
 <div id="pdfCover" aria-hidden="true">
   <div class="pdc-badge">تقرير إداري</div>
-  <h1>تحليل حركة المخازن</h1>
+  <h1 id="pdfTitle">تحليل حركة المخازن</h1>
   <p class="pdc-sub" id="pdfCoverSub"></p>
   <div class="pdc-grid" id="pdfCoverKpis"></div>
   <div class="pdc-foot" id="pdfCoverFoot"></div>
