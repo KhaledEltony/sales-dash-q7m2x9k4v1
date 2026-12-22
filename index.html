@@ -8,47 +8,86 @@
 <title>تحليل حركة المخازن</title>
 <link rel="stylesheet" href="styles.css" />
 <style media="print" id="printCss">
-@page { size: A4 portrait; margin: 10mm 9mm; }
 html, body { background:#ffffff !important; color:#191227 !important; }
-body { font-size:10pt; }
-.topbar, .filters, .tabs, .btn, .pager, .no-print, .search-box { display:none !important; }
-.print-head { display:flex !important; }
-.panel-tab { display:block !important; page-break-after:always; break-after:page; }
-.panel-tab:last-child { page-break-after:auto; break-after:auto; }
-.panel-tab h2.tab-title { display:block !important; }
-.kpis { display:grid !important; grid-template-columns:repeat(5,1fr) !important; gap:3mm !important; }
-.kpi { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; padding:3.5mm 3mm !important; break-inside:avoid; }
-.kpi .kpi-value { color:#4c1d95 !important; font-size:14pt !important; }
-.kpi .kpi-label, .kpi .kpi-sub { color:#5b5470 !important; }
-.grid { display:grid !important; grid-template-columns:1fr 1fr !important; gap:4mm !important; }
-.grid.single { grid-template-columns:1fr !important; }
-.card { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; break-inside:avoid; page-break-inside:avoid; }
-.card h3 { color:#3b1f6e !important; }
-.card.span2 { grid-column:1 / -1 !important; }
-.chartbox { height:62mm !important; }
-.chartbox.tall { height:78mm !important; }
-.data-table { font-size:8pt !important; }
-.data-table th { background:#f3eefc !important; color:#3b1f6e !important; border-color:#e2dcf1 !important; }
-.data-table td { color:#241a37 !important; border-color:#eee8f8 !important; }
-.badge { background:#f3eefc !important; color:#4c1d95 !important; }
-.detail-note { display:block !important; }
-</style>
-<style id="portalHomeCss">
-.topbar .portal-home{flex:0 0 auto}
-@media(max-width:640px){
-  .topbar{flex-wrap:wrap;row-gap:8px}
-  .topbar .brand{flex:1 1 100%}
-  .topbar .top-actions{flex:1 1 100%;justify-content:flex-start}
-  .topbar .portal-home .ph-txt{display:none}
-  .topbar .portal-home{padding:8px 9px}
-}
-</style>
-<style id="portalHomeBtn">
-.phb{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;height:36px;padding:0 14px;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.09);color:#fff;font-family:inherit;font-size:13px;font-weight:700;line-height:1;text-decoration:none;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background .15s ease}
-.phb svg{width:16px;height:16px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.phb:hover{background:rgba(255,255,255,.16)}
-@media(max-width:640px){.phb{padding:0 12px}}
+body { font-size:9.5pt; }
+.topbar, .filters, .tabs, .btn, .pager, .no-print, .search-box, .toast { display:none !important; }
+main { padding:0 !important; max-width:none !important; }
 
+.print-cover {
+  display:flex !important; flex-direction:column; justify-content:center;
+  width:auto; height:297mm; padding:16mm 14mm; box-sizing:border-box; overflow:hidden;
+  page-break-after:always; break-after:page;
+  background:linear-gradient(135deg,#120c22 0%,#241543 55%,#120c22 100%) !important;
+  color:#ffffff !important;
+}
+.print-cover .pc-top { font-size:34pt; font-weight:800; letter-spacing:-.5px; color:#ffffff; }
+.print-cover .pc-sub { font-size:12pt; color:#c9bdf0; margin-top:6mm; }
+.print-cover .pc-kpis { display:flex; gap:6mm; margin-top:14mm; }
+.print-cover .pc-kpis .pc-kpi { flex:1; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:4mm; padding:6mm; }
+.print-cover .pc-kpis .pc-label { font-size:9pt; color:#c9bdf0; }
+.print-cover .pc-kpis .pc-val { font-size:14pt; font-weight:700; color:#ffffff; margin-top:2mm; white-space:nowrap; }
+.print-cover .pc-kpis .pc-val .cur { font-size:10pt; display:inline; margin-inline-start:1.5mm; }
+.print-cover .pc-foot { margin-top:auto; font-size:9pt; color:#a99cd0; }
+
+.panel-tab {
+  display:block !important;
+  page-break-after:always; break-after:page;
+  width:auto; height:281mm; overflow:hidden;
+  padding:9mm 10mm; box-sizing:border-box;
+  background:#ffffff !important;
+}
+.panel-tab:last-of-type { page-break-after:auto; break-after:auto; }
+.panel-tab h2.tab-title { display:block !important; font-size:15pt; color:#3b1f6e; margin:0 0 5mm; border-bottom:1px solid #e2dcf1; padding-bottom:2mm; }
+.print-head { display:none !important; }
+
+.kpis { display:flex !important; flex-wrap:wrap !important; gap:2.5mm !important; margin-bottom:4mm !important; }
+.kpis .kpi { flex:0 0 calc((100% - 5mm) / 3) !important; box-sizing:border-box !important; }
+.kpi { min-width:0 !important; }
+.kpi { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; padding:3.5mm 3mm !important; break-inside:avoid; }
+.kpi .kpi-label { color:#5b5470 !important; font-size:8pt !important; }
+.kpi .kpi-value { color:#4c1d95 !important; font-size:10.5pt !important; white-space:normal !important; overflow-wrap:anywhere !important; }
+.kpi .kpi-value .cur { font-size:8pt !important; }
+.kpi.accent .kpi-value { background:none !important; -webkit-text-fill-color:#4c1d95 !important; color:#4c1d95 !important; }
+.kpi .kpi-sub { color:#5b5470 !important; font-size:7.5pt !important; }
+
+.grid { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; gap:4mm !important; }
+.grid.single { grid-template-columns:1fr !important; }
+.card { background:#fff !important; border:1px solid #e2dcf1 !important; box-shadow:none !important; break-inside:avoid; page-break-inside:avoid; padding:4mm !important; }
+.card.inner { border:1px solid #eee8f8 !important; }
+.card h3 { color:#3b1f6e !important; font-size:10.5pt !important; }
+.card.span2 { grid-column:1 / -1 !important; }
+.chartbox { height:92mm !important; }
+.chartbox.tall { height:90mm !important; }
+.table-scroll { max-height:none !important; overflow:visible !important; }
+.data-table { font-size:7.6pt !important; min-width:0 !important; width:100% !important; }
+.data-table th, .data-table td { white-space:normal !important; overflow-wrap:normal !important; word-break:normal !important; }
+.data-table td.num, .data-table th.num { white-space:nowrap !important; }
+.data-table .bar-cell { min-width:0 !important; }
+#monthTable tbody tr:nth-child(n+17), #detailTable tbody tr:nth-child(n+31), #itemsAllTable tbody tr:nth-child(n+17) { display:none !important; }
+#chanObourTable tbody tr:nth-child(n+9), #chanDirectTable tbody tr:nth-child(n+9), #custTable tbody tr:nth-child(n+9), #newCustTable tbody tr:nth-child(n+7), #itemsTable tbody tr:nth-child(n+14), #routeTable tbody tr:nth-child(n+9) { display:none !important; }
+#tab-customers #chanBlock .grid.single { display:none !important; }
+#tab-customers .chartbox { height:60mm !important; }
+#tab-customers > .card:last-of-type { display:none !important; }
+#tab-overview .chartbox.tall { height:80mm !important; }
+#tab-type .chartbox { height:98mm !important; }
+#tab-monthly .chartbox.tall { height:112mm !important; }
+#tab-items .chartbox { height:74mm !important; }
+#tab-categories .chartbox { height:148mm !important; }
+#tab-warehouses .grid, #tab-categories .grid { grid-template-columns:1fr !important; }
+#tab-warehouses .chartbox { height:152mm !important; }
+body.sec-transfer #tab-warehouses .chartbox { height:86mm !important; }
+body.sec-receipt #tab-customers > .card:last-of-type { display:block !important; }
+body.sec-receipt #tab-customers .chartbox { height:74mm !important; }
+.data-table th { background:#f3eefc !important; color:#3b1f6e !important; border-color:#e2dcf1 !important; padding:1.6mm 2mm !important; }
+.data-table td { color:#241a37 !important; border-color:#eee8f8 !important; padding:1.5mm 2mm !important; }
+.data-table tr { page-break-inside:avoid; }
+.badge { background:#f3eefc !important; color:#4c1d95 !important; }
+.detail-note { display:none !important; }
+.tall-scroll { max-height:none !important; }
+.sections, .chips, .seg, .seg-btn, .card-tools { display:none !important; }
+body.print-mode .panel-tab[data-print="0"] { display:none !important; }
+.print-cover .pc-sec { font-size:11pt; color:#d8ccff; margin-top:3mm; letter-spacing:0; }
+[hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -77,7 +116,6 @@ body { font-size:10pt; }
       </select>
     </label>
     <button class="btn primary" id="btnNewFile" hidden>ارفع ملفك</button>
-    <a class="phb" href="https://khaledeltony.github.io/morning-brief/" title="الصفحة الرئيسية" aria-label="الصفحة الرئيسية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"></path></svg><span>الرئيسية</span></a>
   </div>
 </header>
 
@@ -174,7 +212,21 @@ body { font-size:10pt; }
       <button class="btn ghost small" id="btnImg">صورة</button>
       <button class="btn ghost small" id="btnXls">إكسل</button>
       <button class="btn ghost small" id="btnPdf">PDF</button>
+      <button class="btn ghost small" id="btnPrint">طباعة</button>
       <button class="btn ghost small" id="btnPptx">PowerPoint</button>
+    </div>
+
+    <nav class="sections no-print" id="sections">
+      <button class="sec active" data-sec="">كل الأقسام</button>
+      <button class="sec" data-sec="مبيعات">١ · المبيعات</button>
+      <button class="sec" data-sec="تحويلات داخلية">٢ · التحويل الداخلي</button>
+      <button class="sec" data-sec="استلامات من موردين">٣ · الاستلامات</button>
+    </nav>
+    <div class="chips no-print" id="catChips" hidden>
+      <span class="chips-label">تقسيم الأصناف</span>
+      <button class="chip active" data-cat="">الكل</button>
+      <button class="chip" data-cat="كيك">كيك</button>
+      <button class="chip" data-cat="بسكويت">بسكويت</button>
     </div>
 
     <nav class="tabs no-print" id="tabs">
@@ -189,6 +241,14 @@ body { font-size:10pt; }
     </nav>
 
     <div id="dashboard">
+
+      <section class="print-cover">
+        <div class="pc-top">تحليل حركة المخازن</div>
+        <div class="pc-sec" id="pcSec"></div>
+        <div class="pc-sub" id="pcSub"></div>
+        <div class="pc-kpis" id="pcKpis"></div>
+        <div class="pc-foot" id="pcFoot"></div>
+      </section>
 
       <!-- ---------- overview ---------- -->
       <section class="panel-tab active" id="tab-overview">
@@ -213,6 +273,10 @@ body { font-size:10pt; }
             <div class="card-head"><h3>أهم ٣ أرقام</h3></div>
             <div class="highlights" id="highlights"></div>
           </div>
+          <div class="card">
+            <div class="card-head"><h3 id="ovTopTitle">أعلى ٨ أصناف</h3><span class="badge" id="ovTopBadge"></span></div>
+            <div class="table-scroll"><table class="data-table" id="ovTopTable"></table></div>
+          </div>
         </div>
       </section>
 
@@ -228,13 +292,28 @@ body { font-size:10pt; }
             <div class="chartbox tall"><canvas id="moTrend"></canvas></div>
           </div>
         </div>
+        <div class="card" id="yearCard" hidden>
+          <div class="card-head">
+            <h3>مقارنة السنوات</h3>
+            <span class="badge" id="yearBadge"></span>
+          </div>
+          <div class="grid">
+            <div class="card inner">
+              <div class="chartbox"><canvas id="yearChart"></canvas></div>
+            </div>
+            <div class="card inner">
+              <div class="table-scroll"><table class="data-table" id="yearTable"></table></div>
+            </div>
+          </div>
+        </div>
+
         <div class="grid">
-          <div class="card">
+          <div class="card" id="cmpCard">
             <div class="card-head"><h3 id="cmpTitle">مقارنة بالفترة السابقة</h3></div>
             <div class="table-scroll"><table class="data-table" id="compareTable"></table></div>
             <p class="muted small" id="compareNote"></p>
           </div>
-          <div class="card">
+          <div class="card" id="monthCard">
             <div class="card-head"><h3>الشهور</h3></div>
             <div class="table-scroll"><table class="data-table" id="monthTable"></table></div>
           </div>
@@ -279,6 +358,13 @@ body { font-size:10pt; }
             <div class="table-scroll"><table class="data-table" id="whTable"></table></div>
           </div>
         </div>
+        <div class="grid single" id="routeWrap" hidden>
+          <div class="card">
+            <div class="card-head"><h3 id="routeTitle">مسارات التحويل (من مخزن ← لمخزن)</h3><span class="badge" id="routeBadge"></span></div>
+            <div class="table-scroll"><table class="data-table" id="routeTable"></table></div>
+          </div>
+        </div>
+        <p class="detail-note" id="routeNote" hidden></p>
       </section>
 
       <!-- ---------- categories ---------- -->
@@ -347,16 +433,16 @@ body { font-size:10pt; }
         </div>
         <div class="grid">
           <div class="card">
-            <div class="card-head"><h3>أعلى ١٠ عملاء</h3></div>
+            <div class="card-head"><h3 id="custChartTitle">أعلى ١٠ عملاء</h3></div>
             <div class="chartbox"><canvas id="custChart"></canvas></div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>العملاء</h3></div>
+            <div class="card-head"><h3 id="custTableTitle">العملاء</h3></div>
             <div class="table-scroll"><table class="data-table" id="custTable"></table></div>
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h3>عملاء جدد في الفترة</h3></div>
+          <div class="card-head"><h3 id="newCustTitle">عملاء جدد في الفترة</h3></div>
           <div class="table-scroll"><table class="data-table" id="newCustTable"></table></div>
         </div>
       </section>
@@ -384,6 +470,14 @@ body { font-size:10pt; }
   </section>
 
 </main>
+
+<div id="pdfCover" aria-hidden="true">
+  <div class="pdc-badge">تقرير إداري</div>
+  <h1>تحليل حركة المخازن</h1>
+  <p class="pdc-sub" id="pdfCoverSub"></p>
+  <div class="pdc-grid" id="pdfCoverKpis"></div>
+  <div class="pdc-foot" id="pdfCoverFoot"></div>
+</div>
 
 <div class="toast" id="toast" hidden></div>
 

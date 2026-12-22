@@ -1,3 +1,16 @@
+@font-face {
+  font-family: 'Noto Arabic';
+  src: url('NotoSansArabic-Regular.ttf') format('truetype');
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Arabic';
+  src: url('NotoSansArabic-Bold.ttf') format('truetype');
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+[hidden] { display:none !important; }
+@page { size: A4 portrait; margin: 0; }
+
 :root{
   --bg:#08070d;
   --bg-soft:#0c0a15;
@@ -24,7 +37,7 @@ body{
     radial-gradient(900px 480px at 2% -6%, rgba(192,132,252,.11), transparent 58%),
     var(--bg);
   color:var(--txt);
-  font-family:"Segoe UI", Tahoma, "Noto Kufi Arabic", Arial, sans-serif;
+  font-family:'Noto Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
   font-size:15px;
   line-height:1.65;
   min-height:100vh;
@@ -293,3 +306,55 @@ body.print-mode .data-table td{color:#241a37;border-color:#eee8f8}
 body.print-mode .tab-title{display:block;font-size:16px;color:#3b1f6e;margin:0 0 10px}
 body.print-mode .print-head{display:flex}
 body.print-mode .card{page-break-inside:avoid}
+
+/* print cover: hidden on screen */
+.print-cover{display:none}
+.pc-kpi{}
+
+/* ---------- pdf cover (captured, never shown) ---------- */
+#pdfCover{
+  display:none !important;
+  position:fixed; left:0; top:0; width:1400px; height:800px;
+  padding:70px 80px; box-sizing:border-box;
+  background:radial-gradient(900px 500px at 85% 0%, #3b1e7a 0%, #140d26 55%, #0a0713 100%);
+  color:#fff; font-family:'Noto Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
+  display:flex; flex-direction:column;
+}
+#pdfCover .pdc-badge{display:inline-block;align-self:flex-start;font-size:20px;color:#c9bdf0;
+  border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 22px}
+#pdfCover h1{font-size:64px;margin:38px 0 0;font-weight:800;letter-spacing:-1px}
+#pdfCover .pdc-sub{font-size:22px;color:#c9bdf0;margin-top:16px}
+#pdfCover .pdc-grid{display:flex;gap:22px;margin-top:52px}
+#pdfCover .pdc-kpi{flex:1;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);
+  border-radius:18px;padding:22px}
+#pdfCover .pdc-label{font-size:17px;color:#c9bdf0}
+#pdfCover .pdc-val{font-size:32px;font-weight:700;margin-top:8px;direction:ltr;text-align:right}
+#pdfCover .pdc-foot{margin-top:auto;font-size:17px;color:#a99cd0}
+
+/* ===== sections + chips ===== */
+.sections { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px; }
+.sections .sec {
+  font-family:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
+  padding:9px 16px; border-radius:12px; color:#c9c3dd;
+  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.10);
+  transition:.15s ease;
+}
+.sections .sec:hover { background:rgba(139,92,246,.16); color:#f4f1ff; }
+.sections .sec.active {
+  background:linear-gradient(135deg,#7c3aed,#a855f7); color:#fff; border-color:transparent;
+  box-shadow:0 8px 24px rgba(124,58,237,.38);
+}
+.chips { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+.chips-label { font-size:12.5px; color:#a49cc0; margin-inline-end:4px; }
+.chips .chip {
+  font-family:inherit; font-size:12.5px; cursor:pointer; padding:6px 14px; border-radius:999px;
+  color:#d7d1ea; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.12);
+}
+.chips .chip.active { background:rgba(139,92,246,.28); border-color:rgba(167,139,250,.65); color:#fff; }
+body.light .sections .sec { color:#4a4360; background:#fff; border-color:#e2dcf1; }
+body.light .sections .sec.active { color:#fff; background:linear-gradient(135deg,#7c3aed,#a855f7); }
+body.light .chips .chip { color:#4a4360; background:#fff; border-color:#e2dcf1; }
+body.light .chips .chip.active { background:#ede7fb; border-color:#c9b8f5; color:#4c1d95; }
+
+.kpi .kpi-value .kpi-sm { font-size:14px; font-weight:600; line-height:1.45; display:block; }
+body.light .kpi .kpi-value .kpi-sm { font-size:13px; }

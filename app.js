@@ -44,6 +44,50 @@
     return /eubur|عبور/.test(s) ? CH_OBUR : CH_DIRECT;
   }
 
+  /* ---- الأقسام الثلاثة: المبيعات / التحويل الداخلي / الاستلامات ---- */
+  var SECTIONS = {};
+  SECTIONS[TYPE_SALES] = {
+    key: TYPE_SALES, short: 'المبيعات', num: '١',
+    tabs: ['overview', 'monthly', 'categories', 'items', 'customers', 'details'],
+    labels: { categories: 'كيك / بسكويت', customers: 'العملاء' }
+  };
+  SECTIONS[TYPE_TRANSFER] = {
+    key: TYPE_TRANSFER, short: 'التحويل الداخلي', num: '٢',
+    tabs: ['overview', 'monthly', 'warehouses', 'items', 'details'],
+    labels: { warehouses: 'من مخزن لمخزن' }
+  };
+  SECTIONS[TYPE_RECEIPT] = {
+    key: TYPE_RECEIPT, short: 'الاستلامات', num: '٣',
+    tabs: ['overview', 'monthly', 'customers', 'items', 'details'],
+    labels: { customers: 'الموردون' }
+  };
+  var ALL_TABS = ['overview', 'monthly', 'type', 'warehouses', 'categories', 'items', 'customers', 'details'];
+  var TAB_NAMES = { overview: 'نظرة عامة', monthly: 'الحركة الشهرية', type: 'نوع الحركة', warehouses: 'المخازن', categories: 'الفئات', items: 'الأصناف', customers: 'العملاء', details: 'التفاصيل' };
+
+  function secCfg() { return SECTIONS[state.section] || null; }
+  function secShort() { var c = secCfg(); return c ? c.short : ''; }
+  function tabLabelOf(n) {
+    var c = secCfg();
+    if (c && c.labels && c.labels[n]) return c.labels[n];
+    return TAB_NAMES[n];
+  }
+  function sectionTabs() {
+    var c = secCfg();
+    var list = c ? c.tabs.slice() : ALL_TABS.slice();
+    return list.filter(function (n) {
+      if (n === 'type') return state.hasTypes && !state.section;
+      if (n === 'customers') return state.hasCustomers;
+      if (n === 'warehouses') return state.hasWarehouses;
+      return true;
+    });
+  }
+  function catGroupOf(r) {
+    var s = String((r.cat || '') + ' ' + (r.i || '')).toLowerCase();
+    if (/كيك|cake|سويس|كرواسون|croissant/.test(s)) return 'كيك';
+    if (/بسكويت|biscuit|cookie|ريو|تمرية/.test(s)) return 'بسكويت';
+    return 'أخرى';
+  }
+
   var state = {
     theme: 'dark',
     currency: 'د.ع',
@@ -67,7 +111,9 @@
     custFirst: new Map(),
     hasCustomers: false,
     hasWarehouses: false,
-    printPreview: false
+    printPreview: false,
+    section: '',
+    catGroup: ''
   };
 
   function $(id) { return document.getElementById(id); }
@@ -500,6 +546,8 @@
     if (state.measure === 'value') return state.currency;
     return state.filter.type === TYPE_SALES ? 'علبة' : 'وحدة';
   }
+
+  function qtyUnit() { return state.filter.type === TYPE_SALES ? 'علبة' : 'وحدة'; }
   function measureLabel() { return state.measure === 'value' ? 'المبيعات' : 'الكمية'; }
 
   function tip(t) {
@@ -512,9 +560,10 @@
   function lineChart(canvasId, key, monthly, withCost) {
     var t = theme();
     destroyChart(key);
+    var isVal = state.measure === 'value';
     var ds = [{
       label: measureLabel(),
-      data: monthly.map(function (m) { return m.v; }),
+      data: monthly.map(function (m) { return isVal ? m.v : m.q; }),
       borderColor: '#8b5cf6',
       backgroundColor: state.theme === 'light' ? 'rgba(139,92,246,.12)' : 'rgba(139,92,246,.16)',
       borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6,
@@ -549,7 +598,7 @@
           })
         },
         scales: {
-          x: { grid: { color: t.grid, drawTicks: false }, border: { color: t.border }, ticks: { color: t.muted, font: { size: 11 } } },
+          x: { grid: { color: t.grid, drawTicks: false }, border: { color: t.border }, ticks: { color: t.muted, font: { size: 11 }, autoSkip: true, maxTicksLimit: 12, maxRotation: 60, minRotation: 45 } },
           y: { grid: { color: t.grid }, border: { display: false }, ticks: { color: t.muted, font: { size: 11 }, callback: function (v) { return num(v); } } }
         }
       }
@@ -580,7 +629,7 @@
           })
         },
         scales: {
-          x: { reverse: true, position: 'bottom', grid: { color: t.grid }, border: { display: false }, ticks: { color: t.muted, font: { size: 10 }, callback: function (v) { return num(v); } } },
+          x: { reverse: true, position: 'bottom', grid: { color: t.grid }, border: { display: false }, ticks: { color: t.muted, font: { size: 10 }, maxTicksLimit: 6, callback: function (v) { return num(v); } } },
           y: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: t.text, font: { size: 11 } } }
         }
       }
@@ -632,6 +681,8 @@
       if (f.from && (!r.d || r.d.getTime() < f.from.getTime())) return false;
       if (f.to && (!r.d || r.d.getTime() > f.to.getTime())) return false;
       if (f.type && r.t !== f.type) return false;
+      if (state.section && r.t !== state.section) return false;
+      if (state.catGroup && catGroupOf(r) !== state.catGroup) return false;
       if (f.channel && r.ch !== f.channel) return false;
       if (f.warehouse && r.w !== f.warehouse) return false;
       if (f.customer && r.c !== f.customer) return false;
@@ -737,10 +788,13 @@
     state.rows = rows;
     state.isDemo = !!meta.demo;
     state.measure = meta.measure || 'value';
+    state.baseMeasure = state.measure;
     state.page = 1;
     state.tab = 'overview';
     state.itemSearch = '';
     state.filter = { from: null, to: null, year: '', type: '', warehouse: '', category: '', customer: '' };
+    state.section = '';
+    state.catGroup = '';
     $('fFrom').value = '';
     $('fTo').value = '';
     $('fYear').value = '';
@@ -778,12 +832,68 @@
   function typeIsSales() { return !state.filter.type || state.filter.type === TYPE_SALES; }
 
   function updateTabVisibility() {
-    $('tabBtnCustomers').hidden = !state.hasCustomers || !typeIsSales();
-    $('tabBtnWarehouses').hidden = !state.hasWarehouses;
-    $('tabBtnType').hidden = !state.hasTypes;
-    if (state.tab === 'type' && !state.hasTypes) state.tab = 'overview';
-    if (state.tab === 'customers' && (!state.hasCustomers || !typeIsSales())) state.tab = 'overview';
-    if (state.tab === 'warehouses' && !state.hasWarehouses) state.tab = 'overview';
+    var allowed = sectionTabs();
+    var btns = document.querySelectorAll('.tab');
+    for (var i = 0; i < btns.length; i++) {
+      var n = btns[i].getAttribute('data-tab');
+      var ok = allowed.indexOf(n) >= 0;
+      btns[i].hidden = !ok;
+      btns[i].textContent = tabLabelOf(n);
+    }
+    var panels = document.querySelectorAll('.panel-tab');
+    for (var j = 0; j < panels.length; j++) {
+      var id = panels[j].id.replace('tab-', '');
+      panels[j].setAttribute('data-print', allowed.indexOf(id) >= 0 ? '1' : '0');
+    }
+    if (allowed.indexOf(state.tab) < 0) state.tab = 'overview';
+  }
+
+  function syncSectionUI() {
+    var secs = document.querySelectorAll('.sections .sec');
+    for (var i = 0; i < secs.length; i++) {
+      secs[i].classList.toggle('active', (secs[i].getAttribute('data-sec') || '') === state.section);
+    }
+    var chips = $('catChips');
+    if (chips) {
+      chips.hidden = state.section !== TYPE_SALES;
+      var cs = chips.querySelectorAll('.chip');
+      for (var k = 0; k < cs.length; k++) cs[k].classList.toggle('active', (cs[k].getAttribute('data-cat') || '') === state.catGroup);
+    }
+    var tw = $('typeWrap');
+    if (tw && state.hasTypes) tw.hidden = !!state.section;
+    var keys = ['overview', 'monthly', 'type', 'warehouses', 'categories', 'items', 'customers', 'details'];
+    for (var q = 0; q < keys.length; q++) {
+      var el = document.querySelector('#tab-' + keys[q] + ' h2.tab-title');
+      if (el) el.textContent = (state.section ? secShort() + ' · ' : '') + tabLabelOf(keys[q]);
+    }
+    if ($('pcSec')) $('pcSec').textContent = state.section ? ('القسم: ' + secShort()) : 'كل الأقسام';
+    var cw = $('chanWrap');
+    if (cw) cw.hidden = !state.hasChannel || (!!state.section && state.section !== TYPE_SALES);
+    var custW = $('custWrap');
+    if (custW) {
+      custW.hidden = !state.hasCustomers || state.section === TYPE_TRANSFER;
+      var cl = custW.querySelector('label');
+      if (cl) cl.textContent = state.section === TYPE_RECEIPT ? 'المورد' : 'العميل';
+    }
+    var whW = $('whWrap');
+    if (whW) whW.hidden = !state.hasWarehouses;
+    document.body.classList.toggle('sec-sales', state.section === TYPE_SALES);
+    document.body.classList.toggle('sec-transfer', state.section === TYPE_TRANSFER);
+    document.body.classList.toggle('sec-receipt', state.section === TYPE_RECEIPT);
+  }
+
+  function setSection(sec) {
+    state.section = sec || '';
+    state.measure = state.section === TYPE_TRANSFER ? 'qty' : (state.baseMeasure || state.measure);
+    state.filter.type = state.section;
+    state.catGroup = '';
+    state.page = 1;
+    var f = $('fType');
+    if (f) f.value = state.section;
+    state.tab = 'overview';
+    renderAll();
+    var s = document.querySelector('.sections');
+    if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   function setTab(name) {
@@ -799,6 +909,7 @@
     state.filtered = computeFiltered();
     state.agg = aggregate(state.filtered);
     updateTabVisibility();
+    syncSectionUI();
     renderKPIs();
     renderHighlights();
     var tabs = document.querySelectorAll('.tab');
@@ -810,6 +921,21 @@
     var p = period();
     $('printMeta').textContent = $('sourceLine').textContent + (p ? ' · من ' + dmy(p.from) + ' إلى ' + dmy(p.to) : '');
     $('printStamp').textContent = 'أُنشئ في ' + dmy(new Date()) + ' · خالد بورتال';
+    if ($('pcSub')) {
+      var pcs = $('sourceLine').textContent + (p ? '  ·  من ' + dmy(p.from) + ' إلى ' + dmy(p.to) : '');
+      $('pcSub').textContent = pcs;
+      var dimN = state.hasCustomers ? state.agg.cust.size : state.agg.whs.size;
+      var dimL = state.hasCustomers ? 'عميل' : 'مخزن';
+      $('pcKpis').innerHTML = [
+        [totalLabel(), num(state.agg.total) + ' ' + unitLabel()],
+        ['عدد الحركات', num(state.filtered.length)],
+        ['عدد ' + (state.hasCustomers ? 'العملاء' : 'المخازن'), num(dimN) + ' ' + dimL],
+        ['عدد الأصناف', num(state.agg.items.size)]
+      ].map(function (k) {
+        return '<div class="pc-kpi"><div class="pc-label">' + k[0] + '</div><div class="pc-val">' + k[1] + '</div></div>';
+      }).join('');
+      $('pcFoot').textContent = 'أُنشئ في ' + dmy(new Date()) + ' · خالد بورتال';
+    }
   }
 
   function renderTab(name) {
@@ -833,25 +959,53 @@
   function renderKPIs() {
     var a = state.agg, rows = state.filtered;
     var isVal = state.measure === 'value';
-    var cards = [
-      {
-        label: totalLabel(),
-        value: num(a.total) + '<span class="cur">' + esc(isVal ? state.currency : 'وحدة') + '</span>',
-        sub: num(rows.length) + ' صف', cls: 'accent'
-      },
-      state.hasCustomers
-        ? { label: 'عدد العملاء', value: num(a.cust.size), sub: 'عميل مختلف' }
-        : { label: 'عدد المخازن', value: num(a.whs.size), sub: 'مخزن' },
-      { label: 'عدد الأصناف', value: num(a.items.size), sub: 'صنف مختلف' },
-      {
-        label: isVal ? 'متوسط قيمة الطلب' : 'متوسط الكمية للسطر',
-        value: num(a.avg) + '<span class="cur">' + esc(isVal ? state.currency : 'وحدة') + '</span>',
-        sub: (isVal ? 'الإجمالي' : 'إجمالي الكمية') + ' ÷ ' + num(rows.length)
-      },
-      a.hasCost
-        ? { label: 'الهامش', value: pctf(a.margin), sub: 'التكلفة ' + num(a.cost) + ' ' + esc(state.currency), cls: a.margin >= 0 ? 'good' : 'bad' }
-        : { label: 'الهامش', value: '—', sub: 'محتاج عمود تكلفة' }
-    ];
+    var cards = [];
+    var money = function (v) { return num(v) + '<span class="cur">' + esc(state.currency) + '</span>'; };
+    var units = function (v) { return numQ(v) + '<span class="cur">' + esc(qtyUnit()) + '</span>'; };
+
+    if (state.section === TYPE_SALES) {
+      var ob = 0, di = 0, obN = 0, diN = 0;
+      rows.forEach(function (r) { if (r.ch === CH_OBUR) { ob += r.v; obN++; } else if (r.ch === CH_DIRECT) { di += r.v; diN++; } });
+      var tot = ob + di || 1;
+      cards = [
+        { label: 'إجمالي المبيعات', value: isVal ? money(a.total) : units(a.qty), sub: num(rows.length) + ' سطر بيع', cls: 'accent' },
+        { label: 'مبيعات العبور', value: isVal ? money(ob) : numQ(obN) + ' سطر', sub: pctf(ob / tot * 100) + ' من المبيعات' },
+        { label: 'البيع المباشر', value: isVal ? money(di) : numQ(diN) + ' سطر', sub: pctf(di / tot * 100) + ' من المبيعات' },
+        { label: 'عدد العملاء', value: num(a.cust.size), sub: 'عميل مختلف' },
+        { label: 'عدد الأصناف', value: num(a.items.size), sub: 'صنف مختلف' }
+      ];
+    } else if (state.section === TYPE_TRANSFER) {
+      var routes = {}, topRoute = null, topQ = -1;
+      rows.forEach(function (r) {
+        var k = (r.w || '—') + ' ← ' + (r.w2 || '—');
+        routes[k] = (routes[k] || 0) + r.q;
+        if (routes[k] > topQ) { topQ = routes[k]; topRoute = k; }
+      });
+      cards = [
+        { label: 'إجمالي الكمية المحوّلة', value: units(a.qty), sub: num(rows.length) + ' سطر تحويل', cls: 'accent' },
+        { label: 'عدد التحويلات', value: num(rows.length), sub: 'حركة تحويل داخلي' },
+        { label: 'عدد الأصناف المتحوّلة', value: num(a.items.size), sub: 'صنف مختلف' },
+        { label: 'أكثر مسار تحويل', value: topRoute ? '<span class="kpi-sm">' + esc(topRoute) + '</span>' : '—', sub: topRoute ? numQ(topQ) + ' ' + esc(qtyUnit()) : 'محتاج عمود المخزن المستلم' },
+        { label: 'عدد المخازن', value: num(a.whs.size), sub: 'مخزن متأثر' }
+      ];
+    } else if (state.section === TYPE_RECEIPT) {
+      var sup = mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; });
+      cards = [
+        { label: isVal ? 'إجمالي قيمة الاستلامات' : 'إجمالي الكميات المستلمة', value: isVal ? money(a.total) : units(a.qty), sub: num(rows.length) + ' سطر استلام', cls: 'accent' },
+        { label: 'عدد الموردين', value: num(a.cust.size), sub: 'مورد مختلف' },
+        { label: 'عدد الاستلامات', value: num(rows.length), sub: 'حركة استلام' },
+        { label: 'أعلى مورد', value: sup[0] ? '<span class="kpi-sm">' + esc(sup[0].name) + '</span>' : '—', sub: sup[0] ? (isVal ? money(sup[0].v) : units(sup[0].q)) : '' },
+        { label: 'عدد الأصناف المستلمة', value: num(a.items.size), sub: 'صنف مختلف' }
+      ];
+    } else {
+      cards = [
+        { label: totalLabel(), value: num(a.total) + '<span class="cur">' + esc(isVal ? state.currency : 'وحدة') + '</span>', sub: num(rows.length) + ' صف', cls: 'accent' },
+        state.hasCustomers ? { label: 'عدد العملاء', value: num(a.cust.size), sub: 'عميل مختلف' } : { label: 'عدد المخازن', value: num(a.whs.size), sub: 'مخزن' },
+        { label: 'عدد الأصناف', value: num(a.items.size), sub: 'صنف مختلف' },
+        { label: isVal ? 'متوسط قيمة السطر' : 'متوسط الكمية للسطر', value: num(a.avg) + '<span class="cur">' + esc(isVal ? state.currency : 'وحدة') + '</span>', sub: (isVal ? 'الإجمالي' : 'إجمالي الكمية') + ' ÷ ' + num(rows.length) },
+        a.hasCost ? { label: 'الهامش', value: pctf(a.margin), sub: 'التكلفة ' + num(a.cost) + ' ' + esc(state.currency), cls: a.margin >= 0 ? 'good' : 'bad' } : { label: 'الهامش', value: '—', sub: 'محتاج عمود تكلفة' }
+      ];
+    }
     $('kpis').innerHTML = cards.map(function (c) {
       return '<div class="kpi ' + (c.cls || '') + '">' +
         '<div class="kpi-label">' + c.label + '</div>' +
@@ -867,14 +1021,37 @@
     var best = null;
     monthly.forEach(function (m) { if (!best || m.v > best.v) best = m; });
     var items = mapToArr(a.byItem).sort(function (x, y) { return y.v - x.v; });
-    var dims = state.hasCustomers
-      ? mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; })
-      : mapToArr(a.byWarehouse).sort(function (x, y) { return y.v - x.v; });
-    var rows = [
-      ['أفضل شهر', best ? best.label : '—', best ? num(best.v) + ' ' + unitLabel() : ''],
-      ['أعلى صنف', items[0] ? items[0].name : '—', items[0] ? num(items[0].v) + ' ' + unitLabel() : ''],
-      [state.hasCustomers ? 'أعلى عميل' : 'أعلى مخزن', dims[0] ? dims[0].name : '—', dims[0] ? num(dims[0].v) + ' ' + unitLabel() : '']
-    ];
+    var rows;
+    if (state.section === TYPE_TRANSFER) {
+      var routes = {}, topR = null, topQ = -1;
+      state.filtered.forEach(function (r) {
+        var k = (r.w || '—') + ' ← ' + (r.w2 || '—');
+        routes[k] = (routes[k] || 0) + r.q;
+        if (routes[k] > topQ) { topQ = routes[k]; topR = k; }
+      });
+      rows = [
+        ['أفضل شهر', best ? best.label : '—', best ? numQ(best.q) + ' ' + qtyUnit() : ''],
+        ['أعلى صنف متحوّل', items[0] ? items[0].name : '—', items[0] ? numQ(items[0].q) + ' ' + qtyUnit() : ''],
+        ['أكثر مسار تحويل', topR || '—', topR ? numQ(topQ) + ' ' + qtyUnit() : '']
+      ];
+    } else if (state.section === TYPE_RECEIPT) {
+      var sup = mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; });
+      var isVal = state.measure === 'value';
+      rows = [
+        ['أفضل شهر', best ? best.label : '—', best ? num(best.v) + ' ' + unitLabel() : ''],
+        ['أعلى صنف مستلم', items[0] ? items[0].name : '—', items[0] ? num(items[0].v) + ' ' + unitLabel() : ''],
+        ['أعلى مورد', sup[0] ? sup[0].name : '—', sup[0] ? (isVal ? num(sup[0].v) + ' ' + unitLabel() : numQ(sup[0].q) + ' ' + qtyUnit()) : '']
+      ];
+    } else {
+      var dims = state.hasCustomers
+        ? mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; })
+        : mapToArr(a.byWarehouse).sort(function (x, y) { return y.v - x.v; });
+      rows = [
+        ['أفضل شهر', best ? best.label : '—', best ? num(best.v) + ' ' + unitLabel() : ''],
+        ['أعلى صنف', items[0] ? items[0].name : '—', items[0] ? num(items[0].v) + ' ' + unitLabel() : ''],
+        [state.hasCustomers ? 'أعلى عميل' : 'أعلى مخزن', dims[0] ? dims[0].name : '—', dims[0] ? num(dims[0].v) + ' ' + unitLabel() : '']
+      ];
+    }
     $('highlights').innerHTML = rows.map(function (r) {
       return '<div class="hl"><span class="hl-label">' + r[0] + '</span>' +
         '<span class="hl-value">' + esc(r[1]) + ' <span class="hl-num">' + r[2] + '</span></span></div>';
@@ -884,90 +1061,214 @@
   function renderOverview() {
     var a = state.agg;
     var monthly = monthlyArr(a.monthly);
-    $('ovTrendTitle').textContent = state.measure === 'value'
-      ? (state.filter.type === TYPE_SALES ? 'ترند المبيعات الشهري' : 'ترند الحركة الشهرية')
-      : 'الحركة الشهرية (كمية)';
+    $('ovTrendTitle').textContent = state.section === TYPE_SALES
+      ? 'ترند المبيعات الشهري'
+      : state.section === TYPE_TRANSFER
+        ? 'حركة التحويل الداخلي شهريًا'
+        : state.section === TYPE_RECEIPT
+          ? 'الاستلامات شهريًا'
+          : (state.measure === 'value' ? 'ترند الحركة الشهرية' : 'الحركة الشهرية (كمية)');
     $('trendBadge').textContent = monthly.length ? (monthly.length + ' شهر') : 'لا يوجد تاريخ';
     lineChart('ovTrend', 'ov', monthly, a.hasCost);
+    var isVal = state.measure === 'value';
+    var topArr = mapToArr(a.byItem).sort(function (x, y) { return (isVal ? y.v - x.v : y.q - x.q); }).slice(0, 8);
+    var maxV = topArr.reduce(function (m, x) { return Math.max(m, isVal ? x.v : x.q); }, 1);
+    if ($('ovTopTitle')) $('ovTopTitle').textContent = state.section === TYPE_TRANSFER ? 'أعلى ٨ أصناف متحوّلة' : state.section === TYPE_RECEIPT ? 'أعلى ٨ أصناف مستلمة' : 'أعلى ٨ أصناف';
+    if ($('ovTopBadge')) $('ovTopBadge').textContent = num(a.items.size) + ' صنف';
+    if ($('ovTopTable')) $('ovTopTable').innerHTML =
+      '<thead><tr><th>#</th><th>الصنف</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">%</th></tr></thead><tbody>' +
+      (topArr.map(function (it, i) {
+        var val = isVal ? it.v : it.q;
+        return '<tr><td><span class="rank">' + (i + 1) + '</span></td><td>' + esc(itemLabel(it.name, a.itemCode.get(it.name))) + '</td>' +
+          '<td class="num">' + (isVal ? num(it.v) : numQ(it.q)) + '</td>' +
+          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(4, val / maxV * 100) + '%"></div></td></tr>';
+      }).join('') || '<tr><td colspan="4" class="empty">لا توجد بيانات</td></tr>') + '</tbody>';
+  }
+
+  function yearList(rows) {
+    var ys = {};
+    rows.forEach(function (r) { if (r.d) ys[r.d.getFullYear()] = true; });
+    return Object.keys(ys).map(Number).sort(function (a, b) { return a - b; });
+  }
+
+  function rowsInMonth(rows, y, m) {
+    return rows.filter(function (r) { return r.d && r.d.getFullYear() === y && r.d.getMonth() === m; });
+  }
+
+  function cmpDelta(cur, prev) {
+    if (prev == null || !isFinite(prev) || prev === 0) return '—';
+    var d = (cur - prev) / Math.abs(prev) * 100;
+    return '<span class="' + (d >= 0 ? 'delta-up' : 'delta-down') + '">' + signedPct(d) + '</span>';
   }
 
   function renderMonthly() {
     var a = state.agg;
     var monthly = monthlyArr(a.monthly);
     var p = period();
-    $('moTrendTitle').textContent = state.measure === 'value'
+    var ySel = state.filter.year;
+    var isVal = state.measure === 'value';
+    $('moTrendTitle').textContent = isVal
       ? (state.filter.type === TYPE_SALES ? 'المبيعات شهريًا' : 'الحركة شهريًا')
       : 'الكمية شهريًا';
     $('moBadge').textContent = p ? ('من ' + dmy(p.from) + ' إلى ' + dmy(p.to)) : '';
     lineChart('moTrend', 'mo', monthly, a.hasCost);
 
-    var prev = null;
-    if (p) {
-      var f = state.filter;
-      var prevRows = state.rows.filter(function (r) {
-        if (!r.d) return false;
-        var t = r.d.getTime();
-        if (t < p.prevFrom.getTime() || t > p.prevTo.getTime()) return false;
-        if (f.warehouse && r.w !== f.warehouse) return false;
-        if (f.customer && r.c !== f.customer) return false;
-        if (f.category && (r.cat || r.i) !== f.category) return false;
-        return true;
-      });
-      prev = aggregate(prevRows);
-    }
+    var years = yearList(state.rows);
+    var showYears = !ySel && years.length > 1;
+    $('yearCard').hidden = !showYears;
+    $('cmpCard').hidden = showYears;
+    if ($('monthCard')) $('monthCard').hidden = showYears;
 
-    function delta(c, pv) {
-      if (pv == null || !isFinite(pv) || pv === 0) return '—';
-      var d = (c - pv) / Math.abs(pv) * 100;
-      var cls = d >= 0 ? 'delta-up' : 'delta-down';
-      return '<span class="' + cls + '">' + signedPct(d) + '</span>';
+    if (showYears) renderYearCompare(years, isVal);
+    else renderPeriodCompare(p, isVal);
+
+    var valOf = function (m) { return isVal ? m.v : m.q; };
+    var maxV = monthly.reduce(function (m, x) { return Math.max(m, valOf(x)); }, 1);
+    $('monthTable').innerHTML =
+      '<thead><tr><th>الشهر</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th>' + (isVal ? '<th class="num">الكمية</th>' : '') + '<th class="num">الحركات</th><th class="num">%</th></tr></thead><tbody>' +
+      (monthly.map(function (m) {
+        return '<tr><td>' + m.label + '</td><td class="num">' + (isVal ? num(m.v) : numQ(m.q)) + '</td>' + (isVal ? '<td class="num">' + numQ(m.q) + '</td>' : '') + '<td class="num">' + num(m.n) + '</td>' +
+          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, valOf(m) / maxV * 100) + '%"></div></td></tr>';
+      }).join('') || '<tr><td colspan="5" class="empty">لا توجد بيانات</td></tr>') + '</tbody>';
+  }
+
+  function renderYearCompare(years, isVal) {
+    var rows = state.filtered;
+    var per = years.map(function (y) {
+      var sub = rows.filter(function (r) { return r.d && r.d.getFullYear() === y; });
+      return { y: y, agg: aggregate(sub), n: sub.length };
+    });
+    $('yearBadge').textContent = per.length + ' سنة';
+
+    var t = theme();
+    destroyChart('year');
+    state.charts.year = new Chart($('yearChart'), {
+      type: 'bar',
+      data: {
+        labels: per.map(function (x) { return String(x.y); }),
+        datasets: [{
+          data: per.map(function (x) { return x.agg.total; }),
+          backgroundColor: 'rgba(139,92,246,.78)',
+          hoverBackgroundColor: '#c084fc',
+          borderRadius: 6,
+          barThickness: 34
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: anim(),
+        plugins: {
+          legend: { display: false },
+          tooltip: Object.assign(tip(t), {
+            callbacks: { label: function (c) { return num(c.parsed.y) + ' ' + unitLabel(); } }
+          })
+        },
+        scales: {
+          x: { grid: { display: false }, border: { color: t.border }, ticks: { color: t.text, font: { size: 12 } } },
+          y: { grid: { color: t.grid }, border: { display: false }, ticks: { color: t.muted, font: { size: 10 }, callback: function (v) { return num(v); } } }
+        }
+      }
+    });
+
+    $('yearTable').innerHTML =
+      '<thead><tr><th>السنة</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الحركات</th><th class="num">التغير</th></tr></thead><tbody>' +
+      per.map(function (x, i) {
+        var prev = i > 0 ? per[i - 1].agg.total : null;
+        return '<tr><td>' + x.y + '</td><td class="num">' + num(x.agg.total) + '</td><td class="num">' + numQ(x.agg.qty) + '</td>' +
+          '<td class="num">' + num(x.n) + '</td><td class="num">' + (prev == null ? '—' : cmpDelta(x.agg.total, prev)) + '</td></tr>';
+      }).join('') + '</tbody>';
+  }
+
+  function renderPeriodCompare(p, isVal) {
+    var rows = state.filtered;
+    var last = null;
+    rows.forEach(function (r) { if (r.d && (!last || r.d > last)) last = r.d; });
+    var cur = null, prev = null, curLabel = '', prevLabel = '';
+    if (last) {
+      var cy = last.getFullYear(), cm = last.getMonth();
+      var py = cm === 0 ? cy - 1 : cy, pm = cm === 0 ? 11 : cm - 1;
+      var curRows = rowsInMonth(rows, cy, cm);
+      var prevRows = rowsInMonth(rows, py, pm);
+      cur = { agg: aggregate(curRows), n: curRows.length };
+      prev = { agg: aggregate(prevRows), n: prevRows.length };
+      var now = new Date();
+      curLabel = (cy === now.getFullYear() && cm === now.getMonth()) ? 'الشهر الجاري' : MONTHS[cm] + ' ' + cy;
+      prevLabel = MONTHS[pm] + ' ' + py;
     }
-    var isVal = state.measure === 'value';
+    $('cmpTitle').textContent = last ? (curLabel + ' VS ' + prevLabel) : 'مقارنة بالفترة السابقة';
+
+    var dimCount = state.hasCustomers ? 'العملاء' : 'المخازن';
+    var dimCur = cur ? (state.hasCustomers ? cur.agg.cust.size : cur.agg.whs.size) : 0;
+    var dimPrev = prev ? (state.hasCustomers ? prev.agg.cust.size : prev.agg.whs.size) : 0;
     var rowsCmp = [
-      [isVal ? 'إجمالي المبيعات' : 'إجمالي الكمية', num(a.total), prev ? num(prev.total) : '—', prev ? delta(a.total, prev.total) : '—'],
-      ['الكمية', numQ(a.qty), prev ? numQ(prev.qty) : '—', prev ? delta(a.qty, prev.qty) : '—'],
-      [state.hasCustomers ? 'عدد العملاء' : 'عدد المخازن', num(state.hasCustomers ? a.cust.size : a.whs.size), prev ? num(state.hasCustomers ? prev.cust.size : prev.whs.size) : '—', '—'],
-      ['عدد الأصناف', num(a.items.size), prev ? num(prev.items.size) : '—', '—'],
-      ['عدد الأسطر', num(state.filtered.length), prev ? num(prevRows.length) : '—', prev ? delta(state.filtered.length, prevRows.length) : '—'],
-      ['متوسط السطر', num(a.avg), prev ? num(prev.avg) : '—', prev ? delta(a.avg, prev.avg) : '—']
+      [isVal ? 'القيمة' : 'الكمية', cur ? num(cur.agg.total) : '—', prev ? num(prev.agg.total) : '—', cur && prev ? cmpDelta(cur.agg.total, prev.agg.total) : '—'],
+      ['الكمية', cur ? numQ(cur.agg.qty) : '—', prev ? numQ(prev.agg.qty) : '—', cur && prev ? cmpDelta(cur.agg.qty, prev.agg.qty) : '—'],
+      ['عدد الحركات', cur ? num(cur.n) : '—', prev ? num(prev.n) : '—', cur && prev ? cmpDelta(cur.n, prev.n) : '—'],
+      ['عدد ' + dimCount, cur ? num(dimCur) : '—', prev ? num(dimPrev) : '—', '—'],
+      ['عدد الأصناف', cur ? num(cur.agg.items.size) : '—', prev ? num(prev.agg.items.size) : '—', '—'],
+      ['متوسط الحركة', cur ? num(cur.agg.avg) : '—', prev ? num(prev.agg.avg) : '—', cur && prev ? cmpDelta(cur.agg.avg, prev.agg.avg) : '—']
     ];
     $('compareTable').innerHTML =
-      '<thead><tr><th>المؤشر</th><th class="num">الفترة</th><th class="num">السابقة</th><th class="num">التغير</th></tr></thead><tbody>' +
+      '<thead><tr><th>المؤشر</th><th class="num">' + (curLabel || 'الفترة') + '</th><th class="num">' + (prevLabel || 'السابقة') + '</th><th class="num">التغير</th></tr></thead><tbody>' +
       rowsCmp.map(function (r) {
         return '<tr><td>' + r[0] + '</td><td class="num">' + r[1] + '</td><td class="num">' + r[2] + '</td><td class="num">' + r[3] + '</td></tr>';
       }).join('') + '</tbody>';
-    if (p) {
-      var cm = p.to.getMonth(), cy = p.to.getFullYear();
-      var pm = cm === 0 ? 11 : cm - 1, py = cm === 0 ? cy - 1 : cy;
-      var now = new Date();
-      var isNow = (cy === now.getFullYear() && cm === now.getMonth());
-      $('cmpTitle').textContent = (isNow ? 'الشهر الجاري' : MONTHS[cm] + ' ' + cy) + ' VS ' + MONTHS[pm] + ' ' + py;
-    }
-    $('compareNote').textContent = p
-      ? 'الفترة السابقة: ' + dmy(p.prevFrom) + ' — ' + dmy(p.prevTo) + ' (' + num(p.len) + ' يوم)'
+    $('compareNote').textContent = curLabel
+      ? 'مقارنة ' + curLabel + ' مع ' + prevLabel + ' (الشهر اللي قبله)'
       : 'مفيش تواريخ كافية للمقارنة.';
-
-    var maxV = monthly.reduce(function (m, x) { return Math.max(m, x.v); }, 1);
-    $('monthTable').innerHTML =
-      '<thead><tr><th>الشهر</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الأسطر</th><th>الحصة</th></tr></thead><tbody>' +
-      (monthly.map(function (m) {
-        return '<tr><td>' + m.label + '</td><td class="num">' + num(m.v) + '</td><td class="num">' + numQ(m.q) + '</td><td class="num">' + num(m.n) + '</td>' +
-          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, m.v / maxV * 100) + '%"></div></td></tr>';
-      }).join('') || '<tr><td colspan="5" class="empty">لا توجد بيانات</td></tr>') + '</tbody>';
   }
 
   function renderWarehouses() {
     var a = state.agg;
     var arr = mapToArr(a.byWarehouse).sort(function (x, y) { return y.v - x.v; });
-    $('whChartTitle').textContent = state.measure === 'value' ? 'المبيعات لكل مخزن' : 'الكمية لكل مخزن';
+    var isTransfer = state.section === TYPE_TRANSFER;
+    $('whChartTitle').textContent = isTransfer
+      ? 'الكمية المتحركة من كل مخزن'
+      : (state.measure === 'value' ? 'المبيعات لكل مخزن' : 'الكمية لكل مخزن');
     hBarChart('whChart', 'wh', arr);
-    var total = a.total || 1;
+    renderRoutes(isTransfer);
+    var isValW = state.measure === 'value';
+    var total = (isValW ? a.total : a.qty) || 1;
     $('whTable').innerHTML =
-      '<thead><tr><th>المخزن</th><th class="num">' + (state.measure === 'value' ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الأسطر</th><th>الحصة</th></tr></thead><tbody>' +
+      '<thead><tr><th>المخزن</th><th class="num">' + (isValW ? 'القيمة' : 'الكمية') + '</th>' + (isValW ? '<th class="num">الكمية</th>' : '') + '<th class="num">الأسطر</th><th>الحصة</th></tr></thead><tbody>' +
       arr.map(function (c) {
-        return '<tr><td>' + esc(c.name) + '</td><td class="num">' + num(c.v) + '</td><td class="num">' + numQ(c.q) + '</td><td class="num">' + num(c.n) + '</td>' +
-          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, c.v / total * 100) + '%"></div></td></tr>';
+        return '<tr><td>' + esc(c.name) + '</td><td class="num">' + (isValW ? num(c.v) : numQ(c.q)) + '</td>' + (isValW ? '<td class="num">' + numQ(c.q) + '</td>' : '') + '<td class="num">' + num(c.n) + '</td>' +
+          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, (isValW ? c.v : c.q) / total * 100) + '%"></div></td></tr>';
       }).join('') + '</tbody>';
+  }
+
+  function renderRoutes(isTransfer) {
+    var wrap = $('routeWrap'), note = $('routeNote');
+    if (!wrap) return;
+    var rows = state.filtered;
+    var hasW2 = rows.some(function (r) { return !!r.w2; });
+    wrap.hidden = !isTransfer || !hasW2;
+    note.hidden = !isTransfer || hasW2;
+    if (isTransfer && !hasW2) {
+      note.textContent = 'الملف مافيهوش عمود «المخزن المستلم»، فمش ممكن نبني مسار من مخزن لمخزن. ضيف العمود (To Warehouse) ومسار التحويل هيظهر هنا.';
+      return;
+    }
+    if (!isTransfer || !hasW2) return;
+    var map = new Map();
+    rows.forEach(function (r) {
+      if (!r.w2) return;
+      var k = r.w + ' ← ' + r.w2;
+      var b = map.get(k) || { q: 0, n: 0, items: new Set(), last: null };
+      b.q += r.q; b.n++; b.items.add(r.i);
+      if (r.d && (!b.last || r.d > b.last)) b.last = r.d;
+      map.set(k, b);
+    });
+    var arr = [];
+    map.forEach(function (v, k) { arr.push({ name: k, q: v.q, n: v.n, items: v.items.size, last: v.last }); });
+    arr.sort(function (x, y) { return y.q - x.q; });
+    var maxQ = arr.reduce(function (m, x) { return Math.max(m, x.q); }, 1);
+    $('routeBadge').textContent = arr.length + ' مسار';
+    $('routeTable').innerHTML =
+      '<thead><tr><th>المسار</th><th class="num">الكمية</th><th class="num">عدد التحويلات</th><th class="num">عدد الأصناف</th><th class="num">آخر تحويل</th><th>الحصة</th></tr></thead><tbody>' +
+      (arr.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td class="num">' + numQ(x.q) + '</td><td class="num">' + num(x.n) + '</td>' +
+          '<td class="num">' + num(x.items) + '</td><td class="num">' + (x.last ? dmy(x.last) : '—') + '</td>' +
+          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(4, x.q / maxQ * 100) + '%"></div></td></tr>';
+      }).join('') || '<tr><td colspan="6" class="empty">لا توجد مسارات</td></tr>') + '</tbody>';
   }
 
   function renderCategories() {
@@ -975,12 +1276,13 @@
     var arr = mapToArr(a.byCategory).sort(function (x, y) { return y.v - x.v; });
     $('catTitle').textContent = (state.measure === 'value' ? (state.filter.type === TYPE_SALES ? 'المبيعات' : 'القيمة') : 'الكمية') + ' حسب الفئة';
     doughnutChart('catChart', 'cat', arr);
-    var total = a.total || 1;
+    var isValC = state.measure === 'value';
+    var total = (isValC ? a.total : a.qty) || 1;
     $('catTable').innerHTML =
-      '<thead><tr><th>الفئة</th><th class="num">' + (state.measure === 'value' ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th>الحصة</th></tr></thead><tbody>' +
+      '<thead><tr><th>الفئة</th><th class="num">' + (isValC ? 'القيمة' : 'الكمية') + '</th>' + (isValC ? '<th class="num">الكمية</th>' : '') + '<th>الحصة</th></tr></thead><tbody>' +
       arr.map(function (c) {
-        return '<tr><td>' + esc(c.name) + '</td><td class="num">' + num(c.v) + '</td><td class="num">' + numQ(c.q) + '</td>' +
-          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, c.v / total * 100) + '%"></div></td></tr>';
+        return '<tr><td>' + esc(c.name) + '</td><td class="num">' + (isValC ? num(c.v) : numQ(c.q)) + '</td>' + (isValC ? '<td class="num">' + numQ(c.q) + '</td>' : '') +
+          '<td class="bar-cell"><div class="bar" style="width:' + Math.max(3, (isValC ? c.v : c.q) / total * 100) + '%"></div></td></tr>';
       }).join('') + '</tbody>';
   }
 
@@ -1038,7 +1340,7 @@
       return '<div class="kpi">' +
         '<div class="kpi-label">' + name + '</div>' +
         '<div class="kpi-value">' + num(b.v) + '<span class="cur">' + esc(isVal ? state.currency : unitLabel()) + '</span></div>' +
-        '<div class="kpi-sub">' + num(b.cust.size) + ' عميل · ' + numQ(b.q) + ' ' + unitLabel() + ' · ' + nf1.format(b.v / total * 100) + '%</div>' +
+        '<div class="kpi-sub">' + num(b.cust.size) + ' عميل · ' + numQ(b.q) + ' ' + qtyUnit() + ' · ' + nf1.format(b.v / total * 100) + '%</div>' +
         '</div>';
     }).join('');
 
@@ -1097,7 +1399,13 @@
 
   function renderCustomers() {
     var a = state.agg;
-    renderChannels();
+    var dim = state.section === TYPE_RECEIPT ? 'المورد' : 'العميل';
+    var dimPl = state.section === TYPE_RECEIPT ? 'موردون' : 'عملاء';
+    if ($('custChartTitle')) $('custChartTitle').textContent = 'أعلى ١٠ ' + (state.section === TYPE_RECEIPT ? 'موردين' : 'عملاء');
+    if ($('custTableTitle')) $('custTableTitle').textContent = state.section === TYPE_RECEIPT ? 'الموردون' : 'العملاء';
+    if ($('newCustTitle')) $('newCustTitle').textContent = dimPl + ' جدد في الفترة';
+    if (state.section !== TYPE_RECEIPT) renderChannels();
+    else { $('chanBlock').hidden = true; destroyChart('chan'); }
     var arr = mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; });
     hBarChart('custChart', 'cust', arr);
     var isVal = state.measure === 'value';
@@ -1108,7 +1416,7 @@
       if (!cur || r.d > cur) last[r.c] = r.d;
     });
     $('custTable').innerHTML =
-      '<thead><tr><th>العميل</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الأسطر</th><th class="num">أول شراء</th><th class="num">آخر شراء</th></tr></thead><tbody>' +
+      '<thead><tr><th>' + dim + '</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الأسطر</th><th class="num">' + (dim === 'المورد' ? 'أول توريد' : 'أول شراء') + '</th><th class="num">' + (dim === 'المورد' ? 'آخر توريد' : 'آخر شراء') + '</th></tr></thead><tbody>' +
       arr.map(function (c) {
         var f1 = first.get(c.name), l1 = last[c.name];
         return '<tr><td>' + esc(c.name) + '</td><td class="num">' + num(c.v) + '</td><td class="num">' + numQ(c.q) + '</td><td class="num">' + num(c.n) + '</td>' +
@@ -1127,7 +1435,7 @@
       newOnes.sort(function (x, y) { return y.v - x.v; });
     }
     $('newCustTable').innerHTML =
-      '<thead><tr><th>العميل</th><th class="num">أول شراء</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th></tr></thead><tbody>' +
+      '<thead><tr><th>' + dim + '</th><th class="num">' + (dim === 'المورد' ? 'أول توريد' : 'أول شراء') + '</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th></tr></thead><tbody>' +
       (newOnes.map(function (c) {
         return '<tr><td>' + esc(c.name) + '</td><td class="num">' + dmy(c.d) + '</td><td class="num">' + num(c.v) + '</td><td class="num">' + numQ(c.q) + '</td></tr>';
       }).join('') || '<tr><td colspan="4" class="empty">مفيش عملاء جدد في الفترة دي</td></tr>') + '</tbody>';
@@ -1143,7 +1451,7 @@
     var start = (state.page - 1) * state.pageSize;
     var slice = rows.slice(start, start + state.pageSize);
     var head = '<thead><tr><th>التاريخ</th>' + (state.hasWarehouses ? '<th>المخزن</th>' : '') +
-      (state.hasCustomers ? '<th>العميل</th>' : '') +
+      (state.hasCustomers ? '<th>' + (state.section ? 'العميل' : 'العميل / المورد') + '</th>' : '') +
       '<th>الفئة</th><th>الصنف</th><th class="num">الكمية</th>' + (isVal ? '<th class="num">القيمة</th>' : '') +
       (hasCost ? '<th class="num">التكلفة</th><th class="num">الهامش</th>' : '') + '</tr></thead>';
     var body = slice.map(function (r) {
@@ -1416,14 +1724,118 @@
     });
   }
 
+  function fillPdfCover() {
+    var p = period();
+    $('pdfCoverSub').textContent = $('sourceLine').textContent + (p ? '  ·  من ' + dmy(p.from) + ' إلى ' + dmy(p.to) : '');
+    var dimL = state.hasCustomers ? 'عميل' : 'مخزن';
+    var dimN = state.hasCustomers ? state.agg.cust.size : state.agg.whs.size;
+    $('pdfCoverKpis').innerHTML = [
+      [totalLabel(), num(state.agg.total) + ' ' + unitLabel()],
+      ['عدد الحركات', num(state.filtered.length)],
+      ['عدد ' + (state.hasCustomers ? 'العملاء' : 'المخازن'), num(dimN) + ' ' + dimL],
+      ['عدد الأصناف', num(state.agg.items.size)]
+    ].map(function (k) {
+      return '<div class="pdc-kpi"><div class="pdc-label">' + k[0] + '</div><div class="pdc-val">' + k[1] + '</div></div>';
+    }).join('');
+    $('pdfCoverFoot').textContent = 'أُنشئ في ' + dmy(new Date()) + ' · خالد بورتال';
+  }
+
+  function exportPDFDeck() {
+    var btn = $('btnPdf');
+    var old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '…';
+    var restore = function () {
+      document.body.classList.remove('print-mode');
+      document.body.style.width = '';
+      var pc = $('printCss');
+      if (pc) pc.setAttribute('media', 'print');
+      state.theme = 'dark';
+      state.pageSize = 25;
+      state.page = 1;
+      if (state.rows.length) renderAll();
+      btn.disabled = false;
+      btn.textContent = old;
+    };
+    var fail = function (msg) { restore(); toast(msg || 'تعذر إنشاء ملف PDF'); };
+    var go = function () {
+      try {
+        var jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+        if (!jsPDFCtor) { fail('تعذر تحميل أداة PDF'); return; }
+        var pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        var pw = pdf.internal.pageSize.getWidth();
+        var ph = pdf.internal.pageSize.getHeight();
+
+        document.body.style.width = '794px';
+        document.body.classList.add('print-mode');
+        state.theme = 'light';
+        state.pageSize = 30;
+        state.page = 1;
+        if (window.Chart) window.Chart.defaults.animation = false;
+        var pc = $('printCss');
+        if (pc) pc.setAttribute('media', 'all');
+        renderAll();
+        renderEveryTab();
+
+        var fontsReady = (document.fonts && document.fonts.load)
+          ? Promise.all([
+              document.fonts.load('400 16px "Noto Arabic"'),
+              document.fonts.load('600 16px "Noto Arabic"'),
+              document.fonts.load('700 16px "Noto Arabic"')
+            ]).then(function () { return document.fonts.ready; })
+          : Promise.resolve();
+
+        var shots = [];
+        var chain = fontsReady.then(function () { return new Promise(function (r) { setTimeout(r, 700); }); });
+
+        var grab = function (el) {
+          return html2canvas(el, { backgroundColor: '#ffffff', scale: 1.55, logging: false, useCORS: true });
+        };
+
+        chain = chain.then(function () { return grab($('dashboard').querySelector('.print-cover')); }).then(function (c) {
+          shots.push(c);
+        });
+
+        sectionTabs().forEach(function (name) {
+          chain = chain.then(function () {
+            var p = document.getElementById('tab-' + name);
+            if (p) p.setAttribute('data-print', '1');
+            return new Promise(function (r) { setTimeout(r, 120); });
+          }).then(function () {
+            return grab(document.getElementById('tab-' + name));
+          }).then(function (c) { shots.push(c); });
+        });
+
+        chain.then(function () {
+          shots.forEach(function (canvas, i) {
+            if (i > 0) pdf.addPage();
+            var imgW = pw, imgH = ph;
+            var ratio = canvas.height / canvas.width;
+            if (ratio > ph / pw) { imgH = ph; imgW = ph / ratio; } else { imgW = pw; imgH = pw * ratio; }
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', (pw - imgW) / 2, (ph - imgH) / 2, imgW, imgH);
+          });
+          if ((new URLSearchParams(location.search)).get('pdftest') === '1') {
+            var d = document.createElement('div');
+            d.id = 'pdfout';
+            d.textContent = pdf.output('datauristring');
+            document.body.appendChild(d);
+            restore();
+          } else {
+            pdf.save('movement-deck-' + stamp() + '.pdf');
+            toast('تم تنزيل ملف PDF (' + shots.length + ' صفحة)');
+            restore();
+          }
+        }).catch(function (e) { fail('تعذر إنشاء ملف PDF'); });
+      } catch (e) { fail('تعذر إنشاء ملف PDF'); }
+    };
+    var need = [];
+    if (!window.html2canvas) need.push(loadScript('html2canvas.min.js'));
+    if (!window.jspdf) need.push(loadScript('jspdf.umd.min.js'));
+    Promise.all(need).then(go).catch(function () { fail('تعذر تحميل أدوات PDF'); });
+  }
+
   function renderEveryTab() {
-    var names = ['overview', 'monthly', 'type', 'warehouses', 'categories', 'items', 'customers', 'details'];
-    names.forEach(function (n) {
-      if (n === 'type' && !state.hasTypes) return;
-      if (n === 'customers' && (!state.hasCustomers || !typeIsSales())) return;
-      if (n === 'warehouses' && !state.hasWarehouses) return;
-      renderTab(n);
-    });
+    sectionTabs().forEach(function (n) { renderTab(n); });
   }
 
   function printPDF() {
@@ -1433,7 +1845,8 @@
     document.body.classList.add('print-mode');
     renderAll();
     renderEveryTab();
-    setTimeout(function () { window.print(); }, 300);
+    toast('من نافذة الطباعة اختار «حفظ كـ PDF» — كل تاب في صفحة كاملة');
+    setTimeout(function () { window.print(); }, 400);
   }
 
   function endPrint() {
@@ -1712,44 +2125,57 @@
     'سوبر ماركت دجلة', 'ماركت الأمل', 'بقالة الأمانة', 'أسواق الحلة'
   ];
 
-  var DEMO_WAREHOUSES = ['Production Bakery', 'Croissant', 'Production Pasta', 'Main Warehouses'];
+  var DEMO_WAREHOUSES = ['مخبز الإنتاج', 'مخزن الكرواسون', 'مخزن الباستا', 'المخازن الرئيسية'];
+  var DEMO_SUPPLIERS = ['شركة النخيل للتوريدات', 'مطاحن الرافدين', 'مورد التغليف الحديث', 'الشركة العراقية للسكر', 'استيراد الشام', 'مخازن الأنبار للتجارة', 'شركة دجلة للزيوت'];
 
   function demoRows() {
     var rnd = seeded(20261221);
     var rows = [];
-    for (var m = 0; m < 12; m++) {
-      var base = 42 + m * 2.6;
-      for (var j = 0; j < 22; j++) {
-        var it = DEMO_ITEMS[Math.floor(rnd() * DEMO_ITEMS.length)];
-        var ci = Math.floor(rnd() * DEMO_CUSTOMERS.length);
-        var cu = DEMO_CUSTOMERS[ci];
-        var wh = DEMO_WAREHOUSES[Math.floor(rnd() * DEMO_WAREHOUSES.length)];
-        var day = 1 + Math.floor(rnd() * 27);
-        var tr = rnd();
-        var typ = tr < 0.58 ? TYPE_SALES : (tr < 0.84 ? TYPE_TRANSFER : TYPE_RECEIPT);
-        var value = (base * (0.75 + rnd() * 0.6)) * 1000000 / 22 * (it.price / 19000);
-        var qty = Math.max(4, Math.round(value / it.price));
-        rows.push({
-          d: new Date(2026, m, day),
-          c: typ === TYPE_SALES ? cu : null,
-          ch: typ === TYPE_SALES ? (ci < 8 ? CH_OBUR : CH_DIRECT) : null,
-          ic: 'FG' + (3001 + DEMO_ITEMS.indexOf(it)),
-          w: wh,
-          i: it.name,
-          cat: it.cat,
-          t: typ,
-          q: qty,
-          v: Math.round(qty * it.price),
-          cost: null
-        });
+    var YEARS = [2024, 2025, 2026];
+    for (var yi = 0; yi < YEARS.length; yi++) {
+      var yr = YEARS[yi];
+      for (var m = 0; m < 12; m++) {
+        var base = (26 + yi * 11) + m * 2.2;
+        for (var j = 0; j < 18; j++) {
+          var it = DEMO_ITEMS[Math.floor(rnd() * DEMO_ITEMS.length)];
+          var ci = Math.floor(rnd() * DEMO_CUSTOMERS.length);
+          var cu = DEMO_CUSTOMERS[ci];
+          var wh = DEMO_WAREHOUSES[Math.floor(rnd() * DEMO_WAREHOUSES.length)];
+          var day = 1 + Math.floor(rnd() * 27);
+          var tr = rnd();
+          var typ = tr < 0.58 ? TYPE_SALES : (tr < 0.84 ? TYPE_TRANSFER : TYPE_RECEIPT);
+          var value = (base * (0.75 + rnd() * 0.6)) * 1000000 / 18 * (it.price / 19000);
+          var qty = Math.max(4, Math.round(value / it.price));
+          var w2 = null;
+          if (typ === TYPE_TRANSFER) {
+            var alt = DEMO_WAREHOUSES.filter(function (x) { return x !== wh; });
+            w2 = alt[Math.floor(rnd() * alt.length)];
+          }
+          var supName = typ === TYPE_RECEIPT ? DEMO_SUPPLIERS[Math.floor(rnd() * DEMO_SUPPLIERS.length)] : null;
+          rows.push({
+            d: new Date(yr, m, day),
+            c: typ === TYPE_SALES ? cu : supName,
+            w2: w2,
+            ch: typ === TYPE_SALES ? (ci < 8 ? CH_OBUR : CH_DIRECT) : null,
+            ic: 'FG' + (3001 + DEMO_ITEMS.indexOf(it)),
+            w: wh,
+            i: it.name,
+            cat: it.cat,
+            t: typ,
+            q: qty,
+            v: Math.round(qty * it.price),
+            cost: null
+          });
+        }
       }
     }
     return rows;
   }
 
   function startDemo() {
-    showDashboard(demoRows(), {
-      label: 'بيانات تجريبية · 264 صف · ٣ أنواع حركة',
+    var dr = demoRows();
+    showDashboard(dr, {
+      label: 'بيانات تجريبية · ' + num(dr.length) + ' صف · ٣ أقسام (مبيعات / تحويل داخلي / استلامات)',
       demo: true, measure: 'value'
     });
   }
@@ -1823,12 +2249,24 @@
     }
 
     ['fFrom', 'fTo', 'fYear', 'fType', 'fChannel', 'fWarehouse', 'fCategory', 'fCustomer'].forEach(function (id) {
-      $(id).addEventListener('change', function () { readFilters(); renderAll(); });
+      $(id).addEventListener('change', function () {
+        if (id === 'fType' && SECTIONS[this.value]) {
+          setSection(this.value);
+          return;
+        }
+        if (id === 'fType' && !this.value && state.section) {
+          setSection('');
+          return;
+        }
+        readFilters();
+        renderAll();
+      });
     });
 
     $('btnReset').addEventListener('click', function () {
       ['fFrom', 'fTo', 'fYear', 'fType', 'fChannel', 'fWarehouse', 'fCategory', 'fCustomer'].forEach(function (id) { $(id).value = ''; });
       state.page = 1;
+      if (state.section) { setSection(''); return; }
       readFilters();
       renderAll();
     });
@@ -1864,9 +2302,20 @@
       renderDetail();
     });
 
+    document.querySelectorAll('.sections .sec').forEach(function (b) {
+      b.addEventListener('click', function () { setSection(b.getAttribute('data-sec')); });
+    });
+    document.querySelectorAll('#catChips .chip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.catGroup = b.getAttribute('data-cat') || '';
+        state.page = 1;
+        renderAll();
+      });
+    });
     $('btnXls').addEventListener('click', exportExcel);
     $('btnImg').addEventListener('click', exportImage);
-    $('btnPdf').addEventListener('click', printPDF);
+    $('btnPdf').addEventListener('click', exportPDFDeck);
+    $('btnPrint').addEventListener('click', printPDF);
     $('btnPptx').addEventListener('click', exportPPTX);
 
     var qs = new URLSearchParams(location.search);
@@ -1878,9 +2327,68 @@
       document.body.classList.add('print-preview', 'print-mode');
     }
     startDemo();
+    if (qs.get('section')) { setSection(qs.get('section')); }
+    if (qs.get('year')) { $('fYear').value = qs.get('year'); readFilters(); renderAll(); }
+    if (qs.get('cat')) { state.catGroup = qs.get('cat'); renderAll(); }
+    if (qs.get('tab')) setTab(qs.get('tab'));
+    if (qs.get('type')) {
+      $('fType').value = qs.get('type');
+      if (SECTIONS[qs.get('type')]) setSection(qs.get('type'));
+      else { readFilters(); renderAll(); }
+    }
     if (state.printPreview) {
       document.querySelectorAll('.panel-tab').forEach(function (p) { p.style.display = 'block'; });
       renderEveryTab();
+    }
+    if (qs.get('deck') === '1') {
+      document.body.classList.add('print-mode', 'deck-single');
+      var pcx = $('printCss'); if (pcx) pcx.setAttribute('media', 'all');
+      var ds = document.createElement('style');
+      ds.textContent = 'body.deck-single{background:#fff !important;margin:0 !important}'
+        + 'body.deck-single .print-cover{justify-content:center !important}'
+        + 'body.deck-single .print-cover .pc-foot{margin-top:14mm !important}'
+        + 'body.deck-single .panel-tab{height:297mm !important}'
+        + 'body.deck-single .print-cover{height:297mm !important}'
+        + 'body.deck-single main{padding:0 !important;margin:0 !important}';
+      document.head.appendChild(ds);
+      document.body.style.width = '794px';
+      state.theme = 'light'; state.pageSize = 30; state.page = 1;
+      if (window.Chart) window.Chart.defaults.animation = false;
+      renderAll(); renderEveryTab();
+      var pi = parseInt(qs.get('page') || '0', 10);
+      var visTabs = sectionTabs();
+      visTabs.forEach(function (n) { var p = document.getElementById('tab-' + n); if (p) p.setAttribute('data-print', '1'); });
+      var pages = [document.querySelector('.print-cover')].concat(visTabs.map(function (n) { return document.getElementById('tab-' + n); }));
+      pages.forEach(function (el, i) {
+        if (!el) return;
+        var show = i === pi;
+        var disp = (el.classList.contains('print-cover') ? 'flex' : 'block');
+        el.style.setProperty('display', show ? disp : 'none', 'important');
+      });
+      var rc = document.querySelector('.print-cover');
+      var r1 = rc ? rc.getBoundingClientRect() : null;
+      document.title = 'DECKPAGES=' + pages.length + ' PAGE=' + pi
+        + ' cover=' + (r1 ? Math.round(r1.width) + 'x' + Math.round(r1.height) + '@' + Math.round(r1.top) : 'none')
+        + ' body=' + Math.round(document.body.getBoundingClientRect().height)
+        + ' htmlbg=' + getComputedStyle(document.documentElement).backgroundColor
+        + ' mainbg=' + getComputedStyle(document.querySelector('main') || document.body).backgroundColor;
+      return;
+    }
+    if (qs.get('pdftest') === '1') {
+      setTimeout(function () { exportPDFDeck(); }, 1200);
+    }
+    if (qs.get('debug') === '1') {
+      setTimeout(function () {
+        var out = [];
+        document.querySelectorAll('body *').forEach(function (el) {
+          var w = el.scrollWidth;
+          if (w > 1250) out.push((el.id ? '#' + el.id : (el.className || el.tagName)) + ' w=' + w);
+        });
+        var d = document.createElement('div');
+        d.id = 'dbg';
+        d.textContent = 'DOC ' + document.documentElement.scrollWidth + ' x ' + document.documentElement.scrollHeight + ' || ' + out.slice(0, 25).join(' | ');
+        document.body.appendChild(d);
+      }, 1500);
     }
   }
 
