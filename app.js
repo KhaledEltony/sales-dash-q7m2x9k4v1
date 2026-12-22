@@ -488,6 +488,13 @@
   }
 
   /* ================= aggregation ================= */
+  /* في قسم المبيعات: «مبيعات العبور» عميل واحد، فبيتجمع في سطر واحد بدل تفصيل بالحساب */
+  function custKeyOf(r) {
+    if (r.c == null) return null;
+    if (state.section === TYPE_SALES && r.ch === CH_OBUR) return CH_OBUR;
+    return r.c;
+  }
+
   function bucket(map, key) {
     var b = map.get(key);
     if (!b) { b = { v: 0, q: 0, c: 0, n: 0 }; map.set(key, b); }
@@ -506,7 +513,7 @@
       a.total += r.v;
       a.qty += r.q;
       a.items.add(r.i);
-      if (r.c != null) a.cust.add(r.c);
+      if (r.c != null) a.cust.add(custKeyOf(r));
       if (r.w != null) a.whs.add(r.w);
       if (r.cost != null) { a.cost += r.cost; a.hasCost = true; }
       if (r.d) {
@@ -516,7 +523,7 @@
         if (r.cost != null) m.c += r.cost;
         a.monthly.set(mk, m);
       }
-      if (r.c != null) { var bc = bucket(a.byCustomer, r.c); bc.v += r.v; bc.q += r.q; bc.n++; if (r.cost != null) bc.c += r.cost; }
+      if (r.c != null) { var bc = bucket(a.byCustomer, custKeyOf(r)); bc.v += r.v; bc.q += r.q; bc.n++; if (r.cost != null) bc.c += r.cost; }
       if (r.w != null) { var bw = bucket(a.byWarehouse, r.w); bw.v += r.v; bw.q += r.q; bw.n++; if (r.cost != null) bw.c += r.cost; }
       var bg = bucket(a.byCategory, r.cat || r.i); bg.v += r.v; bg.q += r.q; bg.n++; if (r.cost != null) bg.c += r.cost;
       var bi = bucket(a.byItem, r.i); bi.v += r.v; bi.q += r.q; bi.n++; if (r.cost != null) bi.c += r.cost;
@@ -882,6 +889,8 @@
     state.hasWarehouses = hasW;
     state.hasTypes = rows.some(function (r) { return !!r.t; });
     state.hasChannel = rows.some(function (r) { return !!r.ch; });
+    state.obourCust = {};
+    rows.forEach(function (r) { if (r.ch === CH_OBUR && r.c != null) state.obourCust[r.c] = true; });
 
     $('custWrap').hidden = !state.hasCustomers;
     $('whWrap').hidden = !state.hasWarehouses;
@@ -992,7 +1001,7 @@
     var salesOn = !state.section || isSalesSec();
     if ($('chanLabel')) $('chanLabel').textContent = salesOn ? 'قناة البيع' : '';
     if ($('chanTrendTitle')) $('chanTrendTitle').textContent = salesOn ? 'الترند الشهري لكل قناة' : '';
-    if ($('chanObourTitle')) $('chanObourTitle').textContent = salesOn ? ('أعلى عملاء ' + CH_OBUR) : '';
+    if ($('chanObourTitle')) $('chanObourTitle').textContent = salesOn ? (CH_OBUR + ' — عميل واحد') : '';
     if ($('chanDirectTitle')) $('chanDirectTitle').textContent = salesOn ? ('أعلى عملاء ' + CH_DIRECT) : '';
     if (state._secApplied !== state.section) {
       state._secApplied = state.section;
@@ -1476,12 +1485,17 @@
     var total = rows.reduce(function (sum, r) { return sum + r.v; }, 0) || 1;
     $('chanCards').innerHTML = [CH_OBUR, CH_DIRECT].map(function (name) {
       var b = map.get(name) || { v: 0, q: 0, n: 0, cust: new Set() };
+      var who = name === CH_OBUR ? 'عميل واحد' : (num(b.cust.size) + ' ' + custN());
       return '<div class="kpi">' +
         '<div class="kpi-label">' + name + '</div>' +
         '<div class="kpi-value">' + num(b.v) + '<span class="cur">' + esc(isVal ? state.currency : unitLabel()) + '</span></div>' +
-        '<div class="kpi-sub">' + num(b.cust.size) + ' ' + custN() + ' · ' + numQ(b.q) + ' ' + qtyUnit() + ' · ' + nf1.format(b.v / total * 100) + '%</div>' +
+        '<div class="kpi-sub">' + who + ' · ' + numQ(b.q) + ' ' + qtyUnit() + ' · ' + nf1.format(b.v / total * 100) + '%</div>' +
         '</div>';
     }).join('');
+    if ($('chanNote')) {
+      $('chanNote').textContent = CH_OBUR + ' بتتحسب كعميل واحد — مفيش تفصيل بالمنطقة ولا بالحساب. ' + CH_DIRECT +
+        ' بيتفصّل بالعميل بالاسم، وبياخد ديلي كيك · كيك بار · منتجات أبو جنة · السميلي.';
+    }
 
     var keys = {};
     map.forEach(function (b) { b.monthly.forEach(function (v, k) { keys[k] = true; }); });
@@ -1532,7 +1546,11 @@
           return '<tr><td>' + esc(c.name) + '</td><td class="num">' + num(c.v) + '</td><td class="num">' + numQ(c.q) + '</td><td class="num">' + num(c.n) + '</td></tr>';
         }).join('') || '<tr><td colspan="4" class="empty">لا يوجد عملاء</td></tr>') + '</tbody>';
     }
-    chanTable('chanObourTable', CH_OBUR);
+    var obB = map.get(CH_OBUR) || { v: 0, q: 0, n: 0 };
+    $('chanObourTable').innerHTML =
+      '<thead><tr><th>القناة</th><th class="num">' + (isVal ? 'القيمة' : unitLabel()) + '</th><th class="num">الحصة</th><th class="num">الحركات</th></tr></thead><tbody>' +
+      '<tr><td>' + CH_OBUR + ' — عميل واحد</td><td class="num">' + num(obB.v) + '</td><td class="num">' + nf1.format(obB.v / total * 100) + '%</td><td class="num">' + num(obB.n) + '</td></tr>' +
+      '</tbody>';
     chanTable('chanDirectTable', CH_DIRECT);
   }
 
@@ -1548,11 +1566,18 @@
     var arr = mapToArr(a.byCustomer).sort(function (x, y) { return y.v - x.v; });
     hBarChart('custChart', 'cust', arr);
     var isVal = state.measure === 'value';
-    var first = state.custFirst, last = {};
+    var first = new Map(), last = {};
+    state.custFirst.forEach(function (d, name) {
+      if (!d) return;
+      var k = (state.section === TYPE_SALES && state.obourCust && state.obourCust[name]) ? CH_OBUR : name;
+      var f0 = first.get(k);
+      if (!f0 || d < f0) first.set(k, d);
+    });
     state.filtered.forEach(function (r) {
       if (r.c == null || !r.d) return;
-      var cur = last[r.c];
-      if (!cur || r.d > cur) last[r.c] = r.d;
+      var k = custKeyOf(r);
+      var cur = last[k];
+      if (!cur || r.d > cur) last[k] = r.d;
     });
     $('custTable').innerHTML =
       '<thead><tr><th>' + dim + '</th><th class="num">' + (isVal ? 'القيمة' : 'الكمية') + '</th><th class="num">الكمية</th><th class="num">الأسطر</th><th class="num">' + (dim === 'المورد' ? 'أول توريد' : 'أول شراء') + '</th><th class="num">' + (dim === 'المورد' ? 'آخر توريد' : 'آخر شراء') + '</th></tr></thead><tbody>' +
@@ -1566,6 +1591,7 @@
     var newOnes = [];
     if (p) {
       state.custFirst.forEach(function (d, name) {
+        if (state.section === TYPE_SALES && state.obourCust && state.obourCust[name]) return;
         if (d && d.getTime() >= p.from.getTime() && d.getTime() <= p.to.getTime()) {
           var b = a.byCustomer.get(name);
           newOnes.push({ name: name, d: d, v: b ? b.v : 0, q: b ? b.q : 0 });
