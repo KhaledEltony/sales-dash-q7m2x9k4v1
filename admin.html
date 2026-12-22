@@ -342,7 +342,15 @@
   }
 
   function buildAgg(){
-    if(S.view==='day') return filteredDays().slice().sort(function(a,b){return a.date<b.date?1:-1;});
+    if(S.view==='day'){
+      if(S.channel) return filteredDays().slice().sort(function(a,b){return a.date<b.date?1:-1;});
+      var byDate={};
+      filteredDays().forEach(function(d){
+        var b=byDate[d.date]||(byDate[d.date]={k:d.date,date:d.date,y:d.y,m:d.m,ships:0,q:0,v:0});
+        b.ships+=d.ships; b.q+=d.q; b.v+=d.v; byDate[d.date]=b;
+      });
+      return Object.keys(byDate).sort().reverse().map(function(k){ return byDate[k]; });
+    }
     var map={};
     filteredDays().forEach(function(d){
       var k=d.y+'-'+String(d.m+1).padStart(2,'0');
@@ -373,7 +381,7 @@
     ].map(function(k){ return '<div class="kpi"><div class="lbl">'+k[0]+'</div><div class="val">'+k[1]+'</div><div class="sub">'+k[2]+'</div></div>'; }).join('');
 
     var maxV=a.reduce(function(m,b){return Math.max(m,b.v);},1);
-    var asc=a.slice().reverse();
+    var asc=a.slice().reverse().slice(-60);
     $('bars').innerHTML=asc.map(function(b){
       var h=Math.max(3,Math.round(b.v/maxV*140));
       return '<div class="bar" style="height:'+h+'px" title="'+labelOf(b)+' — '+num(b.v)+'"></div>';
