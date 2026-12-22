@@ -89,7 +89,21 @@
       <p class="note" id="srcNote" style="margin:10px 0 0">السجل فاضي — ارفع أول ملف.</p>
     </div>
 
-    <div class="card">
+    <div class="row no-print" style="gap:8px;margin-bottom:12px">
+      <button class="btn on" id="tabCat">بالتصنيف</button>
+      <button class="btn" id="tabDay">باليوم</button>
+    </div>
+
+    <div class="card" id="catCard">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-size:16.5px" id="catTitle">الشحنات بالتصنيف</h2>
+        <span class="note" id="catMeta"></span>
+      </div>
+      <div class="scroll" style="margin-top:12px;max-height:none"><table id="catTbl"></table></div>
+      <p class="note" style="margin:10px 0 0">التصنيف بيفصل بالكود أول (FG3 كرواسون · FG4 كيك · FG2 بسكويت · FG5 نودلز · FG6 باستا/شعريه)، وبعدها بالاسم للأكواد المختلطة (FG1).</p>
+    </div>
+
+    <div class="card hidden" id="dayCard">
       <div class="row" style="justify-content:space-between;align-items:baseline">
         <h2 style="margin:0;font-size:16.5px" id="repTitle">الشحنات يوم بيوم</h2>
         <span class="note" id="repMeta"></span>
@@ -103,6 +117,8 @@
         <span class="note" id="pageInfo"></span>
       </div>
       <p class="note" id="defNote" style="margin:10px 0 0"></p>
+    </div>
+
     </div>
 
     <div class="card hidden" id="detailCard">
@@ -144,7 +160,7 @@
   'use strict';
   var ROLES=[{id:'admin',name:'أدمن'},{id:'entry',name:'مسؤول الإدخال'},{id:'ship',name:'مسؤول الشحن'}];
   var DB='ship_log_db', VER=2, dbp=null;
-  var S={view:'day', year:'', month:'', channel:'', days:[], agg:[], shape:'', items:[]};
+  var S={view:'day', tab:'cat', year:'', month:'', channel:'', days:[], agg:[], shape:'', items:[]};
   var $=function(id){return document.getElementById(id);};
   var nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
   function num(v){ return (v==null||!isFinite(v))?'—':nf.format(v); }
@@ -209,6 +225,24 @@
   function dmy(s){ var p=String(s).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 
   /* ---------- file → rows ---------- */
+  function catOf(code,name){
+    var c=String(code||'').toUpperCase().slice(0,3);
+    var n=arNorm(name);
+    if(c==='FG3') return 'كرواسون';
+    if(c==='FG4') return 'كيك';
+    if(c==='FG2') return 'بسكويت محشي وريو';
+    if(c==='FG5') return (n.indexOf('شعري')>=0)?'شعريه':'نودلز';
+    if(c==='FG6') return (n.indexOf('شعري')>=0)?'شعريه':((n.indexOf('معكرون')>=0||n.indexOf('باستا')>=0||n.indexOf('pasta')>=0)?'باستا':'غير مصنف');
+    if(n.indexOf('كرواسون')>=0||n.indexOf('croissant')>=0) return 'كرواسون';
+    if(n.indexOf('بسكويت')>=0||n.indexOf('بسكت')>=0||n.indexOf('ريو')>=0||n.indexOf('biscuit')>=0||n.indexOf('cookie')>=0) return 'بسكويت محشي وريو';
+    if(n.indexOf('تمر')>=0||n.indexOf('سمايلي')>=0||n.indexOf('سميلي')>=0||n.indexOf('ديت')>=0||n.indexOf('date')>=0) return 'تمريه';
+    if(n.indexOf('نودلز')>=0||n.indexOf('noodle')>=0) return 'نودلز';
+    if(n.indexOf('شعري')>=0||n.indexOf('vermicelli')>=0) return 'شعريه';
+    if(n.indexOf('معكرون')>=0||n.indexOf('باستا')>=0||n.indexOf('pasta')>=0) return 'باستا';
+    if(n.indexOf('كيك')>=0||n.indexOf('cake')>=0) return 'كيك';
+    return 'غير مصنف';
+  }
+
   function rowsFromAOA(aoa){
     var hi=-1;
     for(var i=0;i<Math.min(aoa.length,12);i++){
@@ -264,8 +298,8 @@
         var cd=cCode>=0?String(row[cCode]||'').trim():'';
         if(nm){
           var ik=ymd(d)+'|'+ch+'|'+(cd||nm);
-          var it=items[ik]||(items[ik]={k:ik,date:ymd(d),y:d.getFullYear(),m:d.getMonth(),ch:ch,code:cd,name:nm,q:0});
-          it.q+=isNaN(q)?0:q; items[ik]=it;
+          var it=items[ik]||(items[ik]={k:ik,date:ymd(d),y:d.getFullYear(),m:d.getMonth(),ch:ch,code:cd,name:nm,q:0,v:0,cat:catOf(cd,nm)});
+          it.q+=isNaN(q)?0:q; it.v+=isNaN(v)?0:v; items[ik]=it;
         }
       }
     }
@@ -490,6 +524,60 @@
     $('defNote').textContent='السجل تراكمي: كل رفعة بتتدمج على الأيام. عدد الشحنات = فواتير distinct. الصفوف الرمادية = أيام إجازة بدون شحن.';
   }
 
+  var CATS=['كرواسون','كيك','بسكويت محشي وريو','تمريه','نودلز','شعريه','باستا','غير مصنف'];
+  function catPeriod(){
+    if(S.view==='month'){
+      var y=+currentYear();
+      return {from:y+'-01-01', to:y+'-12-31', label:'سنة '+y, prevFrom:(y-1)+'-01-01', prevTo:(y-1)+'-12-31', prevLabel:'سنة '+(y-1)};
+    }
+    var mk=currentMonth(); if(!mk) return null;
+    var p=mk.split('-'), y2=+p[0], m2=+p[1];
+    var last=new Date(y2,m2,0).getDate();
+    var pm=m2-1, py=y2; if(pm<1){ pm=12; py--; }
+    var plast=new Date(py,pm,0).getDate();
+    return {
+      from:mk+'-01', to:mk+'-'+String(last).padStart(2,'0'),
+      label:MONTHS[m2-1]+' '+y2,
+      prevFrom:py+'-'+String(pm).padStart(2,'0')+'-01', prevTo:py+'-'+String(pm).padStart(2,'0')+'-'+String(plast).padStart(2,'0'),
+      prevLabel:MONTHS[pm-1]+' '+py
+    };
+  }
+  function renderCats(){
+    var per=catPeriod();
+    if(!per){ $('catTbl').innerHTML='<tbody><tr><td class="note">مفيش بيانات</td></tr></tbody>'; return; }
+    var cur={}, prv={};
+    S.items.forEach(function(it){
+      if(S.channel && it.ch!==S.channel) return;
+      if(it.date>=per.from && it.date<=per.to){ var c=it.cat||'غير مصنف'; cur[c]=cur[c]||{q:0,v:0}; cur[c].q+=it.q; cur[c].v+=(it.v||0); }
+      else if(it.date>=per.prevFrom && it.date<=per.prevTo){ var c2=it.cat||'غير مصنف'; prv[c2]=prv[c2]||{q:0,v:0}; prv[c2].q+=it.q; prv[c2].v+=(it.v||0); }
+    });
+    var rows=CATS.filter(function(c){ return cur[c]||prv[c]; }).map(function(c){
+      var a=cur[c]||{q:0,v:0}, b=prv[c]||{q:0,v:0};
+      return {name:c, q:a.q, v:a.v, pv:b.v};
+    });
+    rows.sort(function(x,y){ return y.v-x.v; });
+    var tq=0,tv=0,tpv=0; rows.forEach(function(r){ tq+=r.q; tv+=r.v; tpv+=r.pv; });
+    $('catTitle').textContent='الشحنات بالتصنيف — '+per.label;
+    $('catMeta').textContent='مقابل '+per.prevLabel+(S.channel?(' · '+S.channel):'');
+    $('catTbl').innerHTML='<thead><tr><th>الفئة</th><th class="num">الكمية</th><th class="num">القيمة اللي بعنا بيها (د.ع)</th><th class="num">نسبة النمو %</th></tr></thead><tbody>'+
+      rows.map(function(r){
+        var g=r.pv? ((r.v-r.pv)/r.pv*100) : null;
+        var col=g==null?'#6b7a99':(g>0?'#0f9d6e':(g<0?'#c2410c':'#6b7a99'));
+        var arrow=g==null?'•':(g>0?'▲':(g<0?'▼':'—'));
+        var gt=g==null?'جديد':(arrow+' '+Math.abs(g).toFixed(1)+'%');
+        return '<tr><td>'+r.name+'</td><td class="num">'+num(r.q)+'</td><td class="num">'+num(r.v)+'</td><td class="num" style="color:'+col+';font-weight:700">'+gt+'</td></tr>';
+      }).join('')+
+      '<tr class="total"><td>الإجمالي</td><td class="num">'+num(tq)+'</td><td class="num">'+num(tv)+'</td><td class="num">'+(tpv?(((tv-tpv)/tpv*100).toFixed(1)+'%'):'—')+'</td></tr></tbody>';
+  }
+
+  function applyTab(){
+    $('catCard').classList.toggle('hidden', S.tab!=='cat');
+    $('dayCard').classList.toggle('hidden', S.tab!=='day');
+    $('tabCat').classList.toggle('on', S.tab==='cat');
+    $('tabDay').classList.toggle('on', S.tab==='day');
+    if(S.tab==='cat') renderCats(); else render();
+  }
+
   function monthLabel(mk){
     if(!mk) return '';
     var p=mk.split('-');
@@ -658,9 +746,11 @@
     $('fileInput').addEventListener('change',function(e){ handleFiles(e.target.files); });
     $('fYear').addEventListener('change',function(){ S.year=this.value; fillFilters(); render(); });
     $('fChannel').addEventListener('change',function(){ S.channel=this.value; render(); renderItems(); });
-    $('viewDay').addEventListener('click',function(){ S.view='day'; $('fMonth').classList.remove('hidden'); render(); });
-    $('viewMonth').addEventListener('click',function(){ S.view='month'; $('fMonth').classList.add('hidden'); render(); });
-    $('fMonth').addEventListener('change',function(){ S.month=this.value; render(); });
+    $('viewDay').addEventListener('click',function(){ S.view='day'; $('fMonth').classList.remove('hidden'); applyTab(); });
+    $('viewMonth').addEventListener('click',function(){ S.view='month'; $('fMonth').classList.add('hidden'); applyTab(); });
+    $('fMonth').addEventListener('change',function(){ S.month=this.value; applyTab(); });
+    $('tabCat').addEventListener('click',function(){ S.tab='cat'; applyTab(); });
+    $('tabDay').addEventListener('click',function(){ S.tab='day'; applyTab(); });
     $('btnPrint').addEventListener('click',function(){ window.print(); });
     $('btnCloseDetail').addEventListener('click',function(){ $('detailCard').classList.add('hidden'); });
     $('tbl').addEventListener('click',function(e){ var tr=e.target.closest('tr.rowclick'); if(tr){ var k=tr.getAttribute('data-k'); if(S.view==='month'){ var d=S.days.filter(function(x){return (x.y+'-'+String(x.m+1).padStart(2,'0'))===k;}).sort()[0]; if(d) k=d.date; } showDetail(k); } });
@@ -674,6 +764,7 @@
     await reload();
     fillItemCats();
     renderItems();
+    applyTab();
   }
 
   var qp=(location.search||'').match(/[?&]role=([a-z]+)/);
