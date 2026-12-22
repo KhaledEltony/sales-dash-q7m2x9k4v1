@@ -190,7 +190,14 @@
     var cDate=find(['date','تاريخ','posting date','posting  date']);
     var cShip=find(['# of shipments','of shipments','shipments','عدد الشحنات','شحنات','عدد السيارات']);
     var cQty =find(['out quantity','out  quantity','quantity','الكمية','كمية']);
-    var cVal =find(['delivery value iqd','delivery value','value iqd','value','القيمة','قيمة']);
+    var cVal =find(['item line total iqd','item line total','delivery value iqd','delivery value','value iqd','line total','value','القيمة','قيمة']);
+    // عمود Document_Total_Value_DoNotSum ممنوع يتجمع — لو اتختار ندوّر على بديل
+    if(cVal>=0 && /do\s*not\s*sum|donotsum/.test(head[cVal])){
+      cVal=-1;
+      var pref=['item line total iqd','item line total','delivery value iqd','delivery value','line total'];
+      for(var pi=0;pi<pref.length && cVal<0;pi++){ for(var ci=0;ci<head.length;ci++){ if(head[ci].indexOf(pref[pi])>=0){ cVal=ci; break; } } }
+      if(cVal<0){ for(var cj=0;cj<head.length;cj++){ if(head[cj].indexOf('value')>=0 && !/do\s*not\s*sum|donotsum/.test(head[cj])){ cVal=cj; break; } } }
+    }
     var cChan=find(['sales channel','channel','القناة','قناة']);
     var cType=find(['transaction type name','transaction type','نوع الحركة']);
     var cDoc =find(['base document number','document number','رقم المستند']);
