@@ -486,6 +486,30 @@
   }
 
   /* ---------- نمو الأصناف ---------- */
+  var SYN=[
+    {ar:'كرواسون', en:['croissant']},
+    {ar:'كيك', en:['cake']},
+    {ar:'بسكويت', en:['biscuit','cookie']},
+    {ar:'كيك بار', en:['cake bar','bar']},
+    {ar:'ديلي كيك', en:['daily cake','delice']},
+    {ar:'سميلي', en:['semolina','smiley','semoli']},
+    {ar:'تمرية', en:['tamriya','tamriah','date']},
+    {ar:'ريو', en:['rio']},
+    {ar:'شوكولاتة', en:['chocolate','choco']},
+    {ar:'فانيليا', en:['vanilla']},
+    {ar:'فراولة', en:['strawberry']},
+    {ar:'برتقال', en:['orange']},
+    {ar:'جبنة', en:['cheese']},
+    {ar:'ابو جنة', en:['abu jana','abujana']}
+  ];
+  function termsFor(q){
+    var nq=arNorm(q); var out=[nq];
+    SYN.forEach(function(s){
+      var hit = arNorm(s.ar)===nq || s.en.some(function(e){ return arNorm(e)===nq || nq.indexOf(arNorm(e))>=0; });
+      if(hit){ out.push(arNorm(s.ar)); s.en.forEach(function(e){ out.push(arNorm(e)); }); }
+    });
+    return out.filter(function(x){ return x.length>2; });
+  }
   function arNorm(x){
     return String(x||'').toLowerCase()
       .replace(/[\u064B-\u0652\u0640]/g,'')
@@ -514,11 +538,14 @@
     var prevTo=shiftDate(from,-1), prevFrom=shiftDate(from,-span);
     var cur=itemsInRange(from,to), prev=itemsInRange(prevFrom,prevTo);
     var q=$('itSearch').value.trim(), cat=$('itCat').value;
-    var nq=arNorm(q), nc=arNorm(cat);
+    var terms=termsFor(q||cat);
     function keep(it){
       var n=arNorm(it.name)+' '+arNorm(it.code);
-      if(nq && n.indexOf(nq)<0) return false;
-      if(nc && n.indexOf(nc)<0) return false;
+      if(terms.length){
+        var ok=false;
+        for(var i=0;i<terms.length;i++){ if(n.indexOf(terms[i])>=0){ ok=true; break; } }
+        if(!ok) return false;
+      }
       return true;
     }
     var m1={}, m2={};
@@ -544,15 +571,16 @@
   }
 
   function fillItemCats(){
-    var words={};
+    var counts={};
     S.items.forEach(function(it){
-      arNorm(it.name).split(/[^\p{L}\p{N}]+/u).forEach(function(w){
-        if(w.length<4) return;
-        if(/^(كيك|بسكويت|كرواسون|سميلي|تمرية|ريو|شوكولاتة|فانيليا|فراولة|برتقال|جبنة|عجينة)$/.test(w)) words[w]=(words[w]||0)+1;
+      var n=arNorm(it.name)+' '+arNorm(it.code);
+      SYN.forEach(function(s){
+        var hit = n.indexOf(arNorm(s.ar))>=0 || s.en.some(function(e){ return n.indexOf(arNorm(e))>=0; });
+        if(hit) counts[s.ar]=(counts[s.ar]||0)+1;
       });
     });
-    var ks=Object.keys(words).sort(function(a,b){ return words[b]-words[a]; });
-    $('itCat').innerHTML='<option value="">كل التصنيفات</option>'+ks.map(function(k){ return '<option value="'+k+'">'+k+'</option>'; }).join('');
+    var ks=Object.keys(counts).sort(function(a,b){ return counts[b]-counts[a]; });
+    $('itCat').innerHTML='<option value="">كل التصنيفات</option>'+ks.map(function(k){ return '<option value="'+k+'">'+k+' ('+counts[k]+')</option>'; }).join('');
   }
 
   function renderGate(){
